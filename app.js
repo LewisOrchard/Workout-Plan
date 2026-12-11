@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-12.1";
+const APP_VERSION = "2026-12-12.2";
 
 function todayISO() {
   const d = new Date();
@@ -1019,11 +1019,14 @@ function parseRepsLow(repsStr) {
   return match ? Number(match[0]) : 10;
 }
 
-function todaysSetsFor(exerciseName) {
-  const today = todayISO();
+function setsOn(exerciseName, date) {
   return entries
-    .filter((e) => e.date === today && e.exercise.toLowerCase() === exerciseName.toLowerCase())
+    .filter((e) => e.date === date && e.exercise.toLowerCase() === exerciseName.toLowerCase())
     .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+function todaysSetsFor(exerciseName) {
+  return setsOn(exerciseName, todayISO());
 }
 
 function renderDayTabs() {
@@ -1072,10 +1075,12 @@ function setLabel(set) {
   return formatSet(set) + (set.dropSet ? " DS" : "") + (set.superset ? " SS" : "");
 }
 
-function renderPreviousSessions(planEx) { // planEx: anything with a .name
+function renderPreviousSessions(planEx, date = todayISO()) { // planEx: anything with a .name
   const box = el("div", "plan-history");
   const machine = isMachineExercise(planEx.name);
-  const sessions = sessionsForExercise(planEx.name, { excludeDate: todayISO() }).slice(0, 5);
+  const sessions = sessionsForExercise(planEx.name, { excludeDate: date })
+    .filter((s) => s.date < date)
+    .slice(0, 5);
   const heading = el("div", "plan-history-title", "Your previous 5 sessions");
   if (machine && currentGym) heading.appendChild(el("span", "plan-history-scope", ` · ${currentGym} only`));
   box.appendChild(heading);
@@ -1114,8 +1119,8 @@ function renderPreviousSessions(planEx) { // planEx: anything with a .name
 // One exercise row, shared by Today's Plan and challenges. `key` identifies
 // the row for expand/collapse; with `select`, the row lets you pick which
 // exercise to do (challenge groups) and a "last time" line opens history.
-function exerciseItem({ key, name, sub, cue, select, label, reps = "10" }) {
-  const todaysSets = todaysSetsFor(name);
+function exerciseItem({ key, name, sub, cue, select, label, reps = "10", date = todayISO() }) {
+  const todaysSets = setsOn(name, date);
   const expanded = expandedExercise === key;
   const item = el("div", "plan-item" + (todaysSets.length ? " done" : "") + (expanded ? " expanded" : ""));
   const toggle = () => {
@@ -1147,7 +1152,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10" }) {
 
   const logBtn = el("button", "plan-log-btn", `Log set ${todaysSets.length + 1}`);
   logBtn.type = "button";
-  logBtn.addEventListener("click", () => openSheet({ exercise: name, planEx: { reps }, rowKey: key }));
+  logBtn.addEventListener("click", () => openSheet({ exercise: name, planEx: { reps }, rowKey: key, date }));
   row.appendChild(logBtn);
   item.appendChild(row);
 
@@ -1167,7 +1172,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10" }) {
 
   if (expanded) {
     if (cue) item.appendChild(el("div", "plan-item-cue", cue));
-    item.appendChild(renderPreviousSessions({ name }));
+    item.appendChild(renderPreviousSessions({ name }, date));
   }
   return item;
 }
@@ -1195,7 +1200,7 @@ function renderPlanList() {
 // Stored at users/{uid}/challenges so they sync across devices.
 let challenges = [];
 let challengesError = "";
-const slotChoice = new Map(); // `${challengeId}:${slotIndex}` -> exercise picked today
+const challengeViewDate = new Map(); // challengeId -> date being looked at (default today)
 
 function isoFromDate(d) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -1260,21 +1265,31 @@ function challengeStatus(challenge, byDate) {
   };
 }
 
-function lastDoneDate(name) {
-  const lower = name.toLowerCase();
-  let last = "";
-  entries.forEach((e) => {
-    if (e.exercise.toLowerCase() === lower && e.date > last) last = e.date;
-  });
-  return last;
+// Which exercise a group shows on a given day: the one you picked for that
+// day, else whatever you logged that day, else rotate through the group by
+// challenge day (day 1 = first exercise, day 2 = second, ...).
+function slotExerciseFor(challenge, slotIndex, date) {
+  const slot = challenge.slots[slotIndex];
+  const picked = challenge.picks && challenge.picks[date] && challenge.picks[date][slotIndex];
+  if (picked && slot.exercises.includes(picked)) return picked;
+  const logged = slot.exercises.find((x) => setsOn(x, date).length);
+  if (logged) return logged;
+  const dayIndex = Math.max(0, daysBetweenISO(challenge.startDate, date));
+  return slot.exercises[dayIndex % slot.exercises.length];
 }
 
-// Default pick for a group: whatever you've already started today, else
-// the option you did longest ago, so the exercises rotate day to day.
-function defaultSlotExercise(slot) {
-  const started = slot.exercises.find((x) => todaysSetsFor(x).length);
-  if (started) return started;
-  return slot.exercises.slice().sort((a, b) => lastDoneDate(a).localeCompare(lastDoneDate(b)))[0];
+async function saveSlotPick(challenge, slotIndex, date, exercise) {
+  const picks = { ...(challenge.picks || {}) };
+  const day = challenge.slots.map((_, i) => slotExerciseFor(challenge, i, date));
+  day[slotIndex] = exercise;
+  picks[date] = day;
+  challenge.picks = picks; // show it straight away; the snapshot confirms
+  renderPlanList();
+  try {
+    await challengesCollection().doc(challenge.id).update({ picks });
+  } catch (err) {
+    alert("Could not save your pick: " + err.message);
+  }
 }
 
 function challengeSwitch(challenge) {
@@ -1309,38 +1324,66 @@ function renderChallengeCard(challenge, byDate) {
   head.appendChild(titleWrap);
   card.appendChild(head);
 
+  const today = todayISO();
+  const end = addDaysISO(challenge.startDate, challenge.days - 1);
+  let viewDate = challengeViewDate.get(challenge.id) || today;
+  if (viewDate < challenge.startDate || viewDate > end || viewDate > today) viewDate = today;
+
   const dots = el("div", "challenge-dots");
   dots.setAttribute("aria-label", `${status.doneDays} of ${challenge.days} days done`);
-  status.dots.forEach((d) => {
-    const dot = el("span", `cdot ${d.state}` + (d.today ? " is-today" : ""));
-    dot.title = `${formatShortDate(d.date)}: ${{ done: "done", missed: "missed", today: "today", future: "" }[d.state]}`;
+  status.dots.forEach((d, i) => {
+    const dot = el("button", `cdot ${d.state}` + (d.today ? " is-today" : "") + (d.date === viewDate ? " is-selected" : ""));
+    dot.type = "button";
+    const label = `Day ${i + 1}, ${formatShortDate(d.date)}${d.state === "done" ? ", done" : d.state === "missed" ? ", missed" : ""}`;
+    dot.title = label;
+    dot.setAttribute("aria-label", label);
+    if (d.state === "future") dot.disabled = true;
+    else
+      dot.addEventListener("click", () => {
+        challengeViewDate.set(challenge.id, d.date);
+        expandedExercise = null;
+        renderPlanList();
+      });
     dots.appendChild(dot);
   });
   card.appendChild(dots);
 
-  if (status.notStarted || status.finished) return card;
+  const inRange = viewDate >= challenge.startDate && viewDate <= end;
+  if (!inRange) return card;
+
+  const viewDayNo = daysBetweenISO(challenge.startDate, viewDate) + 1;
+  if (viewDate !== today) {
+    const bar = el("div", "challenge-viewing");
+    bar.appendChild(el("span", null, `Day ${viewDayNo} · ${formatDateLabel(viewDate)}`));
+    const back = el("button", "link-btn", "Back to today");
+    back.type = "button";
+    back.addEventListener("click", () => {
+      challengeViewDate.delete(challenge.id);
+      expandedExercise = null;
+      renderPlanList();
+    });
+    bar.appendChild(back);
+    card.appendChild(bar);
+  }
 
   const list = el("div", "plan-list");
   challenge.slots.forEach((slot, i) => {
-    const choiceKey = `${challenge.id}:${i}`;
-    let name = slotChoice.get(choiceKey);
-    if (!name || !slot.exercises.includes(name)) name = defaultSlotExercise(slot);
+    const name = slotExerciseFor(challenge, i, viewDate);
     const select = el("select", "slot-select");
     select.setAttribute("aria-label", `${slot.label} exercise`);
     slot.exercises.forEach((x) => select.appendChild(new Option(x, x)));
     select.value = name;
-    select.addEventListener("change", () => {
-      slotChoice.set(choiceKey, select.value);
-      renderPlanList();
-    });
-    const [last] = sessionsForExercise(name, { excludeDate: todayISO() });
+    select.addEventListener("change", () => saveSlotPick(challenge, i, viewDate, select.value));
+    const [last] = sessionsForExercise(name).filter((s) => s.date < viewDate);
     const sub = last
       ? `Last: ${setLabel(last.sets.reduce((b, s) => (s.weight > b.weight ? s : b), last.sets[0]))} · ${formatShortDate(last.date)} ›`
       : "No sets yet ›";
-    list.appendChild(exerciseItem({ key: `challenge:${choiceKey}:${name}`, name, sub, select, label: slot.label }));
+    list.appendChild(
+      exerciseItem({ key: `challenge:${challenge.id}:${i}:${viewDate}:${name}`, name, sub, select, label: slot.label, date: viewDate })
+    );
   });
   card.appendChild(list);
-  if (status.todayDone) card.appendChild(el("div", "challenge-done", `✓ Day ${status.dayNo} done`));
+  if (challengeDayDone(challenge, viewDate, byDate)) card.appendChild(el("div", "challenge-done", `✓ Day ${viewDayNo} done`));
   return card;
 }
 
@@ -1590,20 +1633,22 @@ challengeSheet.addEventListener("click", (ev) => {
 });
 
 // --- Set sheet (log or edit one set) ---
-let sheetState = null; // { exercise, planEx, entry }
+let sheetState = null; // { exercise, planEx, entry, rowKey, date }
 
-function lastSetFor(name) {
-  const today = todaysSetsFor(name);
-  if (today.length) return today[today.length - 1];
-  const [last] = sessionsForExercise(name);
-  return last ? last.sets[last.sets.length - 1] : null;
+function lastSetFor(name, date = todayISO()) {
+  const sameDay = setsOn(name, date);
+  if (sameDay.length) return sameDay[sameDay.length - 1];
+  const [last] = sessionsForExercise(name).filter((s) => s.date < date);
+  const [any] = sessionsForExercise(name);
+  const session = last || any;
+  return session ? session.sets[session.sets.length - 1] : null;
 }
 
-function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null }) {
-  sheetState = { exercise, planEx, entry, rowKey };
+function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null, date = todayISO() }) {
+  sheetState = { exercise, planEx, entry, rowKey, date };
   const askName = !entry && !exercise;
-  sheetExerciseField.hidden = !askName;
-  sheetExercise.value = "";
+  sheetExerciseField.hidden = !askName && !entry;
+  sheetExercise.value = entry ? entry.exercise : "";
   sheetDeleteBtn.hidden = !entry;
   sheetSaveBtn.textContent = entry ? "Save changes" : "Save set";
 
@@ -1616,18 +1661,19 @@ function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null }
     sheetSuperset.checked = !!entry.superset;
     sheetLast.textContent = "";
   } else {
-    fillSheetForExercise(exercise, planEx);
+    fillSheetForExercise(exercise, planEx, date);
   }
   setSheet.hidden = false;
   document.body.classList.add("sheet-open");
   if (askName) sheetExercise.focus();
 }
 
-function fillSheetForExercise(exercise, planEx) {
-  const setNo = exercise ? todaysSetsFor(exercise).length + 1 : 1;
+function fillSheetForExercise(exercise, planEx, date = todayISO()) {
+  const setNo = exercise ? setsOn(exercise, date).length + 1 : 1;
   sheetTitle.textContent = exercise || "Log a different exercise";
-  sheetSub.textContent = `Set ${setNo}${currentGym ? ` · ${currentGym}` : ""}`;
-  const last = exercise ? lastSetFor(exercise) : null;
+  sheetSub.textContent =
+    `Set ${setNo}` + (date !== todayISO() ? ` · ${formatDateLabel(date)}` : "") + (currentGym ? ` · ${currentGym}` : "");
+  const last = exercise ? lastSetFor(exercise, date) : null;
   sheetWeight.value = last && last.weight ? last.weight : "";
   sheetReps.value = last ? last.reps : planEx ? parseRepsLow(planEx.reps) : 10;
   sheetDropSet.checked = false;
@@ -1740,7 +1786,7 @@ setForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   if (!sheetState) return;
   const { entry, rowKey } = sheetState;
-  const exercise = entry ? entry.exercise : sheetState.exercise || sheetExercise.value.trim();
+  const exercise = entry ? sheetExercise.value.trim() || entry.exercise : sheetState.exercise || sheetExercise.value.trim();
   if (!exercise) {
     sheetExercise.focus();
     return;
@@ -1759,11 +1805,13 @@ setForm.addEventListener("submit", async (ev) => {
   sheetSaveBtn.disabled = true;
   try {
     if (entry) {
-      await updateEntry(entry.id, data);
+      const exact = uniqueExerciseNames().find((n) => n.toLowerCase() === exercise.toLowerCase()) || exercise;
+      await updateEntry(entry.id, { ...data, exercise: exact });
       showToast("Set updated");
     } else {
-      const setNo = todaysSetsFor(exercise).length + 1;
-      await addEntry({ ...data, exercise, gym: currentGym, unit: "kg", date: todayISO(), notes: "" });
+      const date = sheetState.date || todayISO();
+      const setNo = setsOn(exercise, date).length + 1;
+      await addEntry({ ...data, exercise, gym: currentGym, unit: "kg", date, notes: "" });
       showToast(`Set ${setNo} saved · ${exercise}`);
       if (rowKey) expandedExercise = rowKey;
     }
@@ -1790,7 +1838,8 @@ sheetExercise.addEventListener("change", () => {
   const exact = uniqueExerciseNames().find((n) => n.toLowerCase() === name.toLowerCase());
   if (exact) {
     sheetExercise.value = exact;
-    fillSheetForExercise(exact, null);
+    if (sheetState && sheetState.entry) return; // editing: just rename the set
+    fillSheetForExercise(exact, null, sheetState ? sheetState.date : todayISO());
     sheetTitle.textContent = "Log a different exercise";
   }
 });
