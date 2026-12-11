@@ -1479,6 +1479,29 @@ body.sheet-open {
   margin-top: 6px;
 }
 
+.update-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: block;
+  width: 100%;
+  border: none;
+  background: var(--gold);
+  color: #171410;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  cursor: pointer;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.menu-reload {
+  align-self: flex-start;
+}
+
 .toast {
   position: fixed;
   left: 50%;

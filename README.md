@@ -116,3 +116,17 @@ available on any device you sign into. Use the **Export** button
 occasionally to download a JSON backup anyway — cheap insurance, and handy
 if you ever want to move to a different backend. **Import** merges entries
 in, so it's safe to re-run.
+
+## Releasing an update
+
+A home screen copy of the app can keep running an old version, so it
+checks `version.json` whenever it opens and shows a "New version available"
+bar. With each change, bump the version (e.g. `2026-12-12.1`) in all three
+places so phones pick it up:
+
+- `version.json`
+- `APP_VERSION` at the top of `app.js`
+- the `?v=` on `style.css`, `firebase-config.js`, `plan.js` and `app.js` in
+  `index.html`
+
+The Menu also has a **Reload app** button that always loads the latest files.
