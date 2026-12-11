@@ -81,7 +81,6 @@ function suggestNextDay() {
 }
 
 let entries = [];
-let editingId = null;
 let filterText = "";
 let currentUser = null;
 let unsubscribeEntries = null;
@@ -97,24 +96,27 @@ const signUpBtn = document.getElementById("signUpBtn");
 const forgotBtn = document.getElementById("forgotBtn");
 const signOutBtn = document.getElementById("signOutBtn");
 
-const logForm = document.getElementById("logForm");
-const exerciseInput = document.getElementById("exerciseInput");
-const gymInput = document.getElementById("gymInput");
-const gymList = document.getElementById("gymList");
-const repsInput = document.getElementById("repsInput");
-const weightInput = document.getElementById("weightInput");
-const unitInput = document.getElementById("unitInput");
-const dropSetInput = document.getElementById("dropSetInput");
-const dateInput = document.getElementById("dateInput");
-const notesInput = document.getElementById("notesInput");
+const gymSelect = document.getElementById("gymSelect");
+const otherExerciseBtn = document.getElementById("otherExerciseBtn");
 const exerciseList = document.getElementById("exerciseList");
-const lastEntryHint = document.getElementById("lastEntryHint");
+const setSheet = document.getElementById("setSheet");
+const setForm = document.getElementById("setForm");
+const sheetTitle = document.getElementById("sheetTitle");
+const sheetSub = document.getElementById("sheetSub");
+const sheetExerciseField = document.getElementById("sheetExerciseField");
+const sheetExercise = document.getElementById("sheetExercise");
+const sheetWeight = document.getElementById("sheetWeight");
+const sheetReps = document.getElementById("sheetReps");
+const sheetDropSet = document.getElementById("sheetDropSet");
+const sheetSuperset = document.getElementById("sheetSuperset");
+const sheetLast = document.getElementById("sheetLast");
+const sheetSaveBtn = document.getElementById("sheetSaveBtn");
+const sheetDeleteBtn = document.getElementById("sheetDeleteBtn");
+const toastEl = document.getElementById("toast");
 const historyList = document.getElementById("historyList");
 const emptyState = document.getElementById("emptyState");
 const historyMoreBtn = document.getElementById("historyMoreBtn");
-const editActions = document.getElementById("editActions");
 const filterInput = document.getElementById("filterInput");
-const submitBtn = logForm.querySelector(".primary-btn");
 const dayTabs = document.getElementById("dayTabs");
 const planList = document.getElementById("planList");
 
@@ -260,32 +262,91 @@ function uniqueGymNames() {
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-function renderGymDatalist() {
-  gymList.innerHTML = "";
-  uniqueGymNames().forEach((name) => {
-    const opt = document.createElement("option");
-    opt.value = name;
-    gymList.appendChild(opt);
-  });
+// --- Gym picker ---
+// The gym you pick in Today's Plan is stamped on every set you log, and
+// decides which history machine exercises compare against. A gym added by
+// hand is kept on this device until its first set makes it part of the log.
+const LAST_GYM_KEY = "workout-log-last-gym";
+const CUSTOM_GYMS_KEY = "workout-log-custom-gyms";
+const NEW_GYM_VALUE = "__new_gym__";
+
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
 }
 
-const LAST_GYM_KEY = "workout-log-last-gym";
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore (e.g. private browsing with storage disabled)
+  }
+}
 
 function loadLastGym() {
   try {
-    return localStorage.getItem(LAST_GYM_KEY) || "";
+    const raw = localStorage.getItem(LAST_GYM_KEY) || "";
+    // Older versions stored the plain name; newer ones store JSON.
+    return raw.startsWith('"') ? JSON.parse(raw) : raw;
   } catch {
     return "";
   }
 }
 
-function saveLastGym(gym) {
-  try {
-    if (gym) localStorage.setItem(LAST_GYM_KEY, gym);
-  } catch {
-    // ignore (e.g. private browsing with storage disabled)
-  }
+let currentGym = loadLastGym();
+let customGyms = readStorage(CUSTOM_GYMS_KEY, []);
+
+function setCurrentGym(gym) {
+  currentGym = gym;
+  writeStorage(LAST_GYM_KEY, gym);
 }
+
+function mostRecentGym() {
+  let best = null;
+  entries.forEach((e) => {
+    if (e.gym && (!best || e.date > best.date || (e.date === best.date && e.createdAt > best.createdAt))) best = e;
+  });
+  return best ? best.gym : "";
+}
+
+function renderGymSelect() {
+  if (!currentGym && entries.length) setCurrentGym(mostRecentGym());
+  const gyms = new Set([...uniqueGymNames(), ...customGyms]);
+  if (currentGym) gyms.add(currentGym);
+  gymSelect.innerHTML = "";
+  const sorted = [...gyms].sort((a, b) => a.localeCompare(b));
+  if (!sorted.length) gymSelect.appendChild(new Option("Pick a gym", ""));
+  sorted.forEach((g) => gymSelect.appendChild(new Option(g, g)));
+  gymSelect.appendChild(new Option("+ Add new gym…", NEW_GYM_VALUE));
+  gymSelect.value = currentGym;
+}
+
+gymSelect.addEventListener("change", () => {
+  if (gymSelect.value === NEW_GYM_VALUE) {
+    const name = (prompt("Name of the new gym:") || "").trim();
+    if (name) {
+      const existing = [...uniqueGymNames(), ...customGyms].find((g) => g.toLowerCase() === name.toLowerCase());
+      if (!existing) {
+        customGyms.push(name);
+        writeStorage(CUSTOM_GYMS_KEY, customGyms);
+      }
+      setCurrentGym(existing || name);
+      showToast(existing ? `Switched to ${existing}` : `Added ${name} — machine weights start fresh here`);
+    }
+  } else {
+    setCurrentGym(gymSelect.value);
+  }
+  renderGymSelect();
+  renderPlanList();
+  if (progressSelect.value) {
+    lastGymFilterExercise = null;
+    renderProgress();
+  }
+});
 
 // --- Exercise progress chart ---
 // Session-indexed (one point per day you logged the exercise, evenly
@@ -412,7 +473,6 @@ function renderProgressGymFilter(name) {
   if (exerciseChanged) {
     let defaultGym = "";
     if (isMachineExercise(name)) {
-      const currentGym = gymInput.value.trim();
       defaultGym = currentGym && gyms.includes(currentGym) ? currentGym : mostRecentGymForExercise(name);
     }
     progressGymSelect.value = gyms.includes(defaultGym) ? defaultGym : "";
@@ -711,24 +771,6 @@ progressViewHistoryBtn.addEventListener("click", () => {
   document.getElementById("historySection").scrollIntoView({ behavior: "smooth" });
 });
 
-function updateLastEntryHint() {
-  const name = exerciseInput.value.trim().toLowerCase();
-  if (!name) {
-    lastEntryHint.textContent = "";
-    return;
-  }
-  const matches = entries
-    .filter((e) => e.exercise.toLowerCase() === name)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-  if (matches.length === 0) {
-    lastEntryHint.textContent = "";
-    return;
-  }
-  const last = matches[0];
-  const weightStr = last.weight ? `${last.weight}${last.unit}` : "bodyweight";
-  lastEntryHint.textContent = `Last set: ${last.reps} reps @ ${weightStr} (${formatDateLabel(last.date)})`;
-}
-
 function groupByDate(list) {
   const groups = new Map();
   list.forEach((e) => {
@@ -937,6 +979,7 @@ function renderHistoryDay(date, dayEntries, index, isNewest) {
       btn.type = "button";
       btn.title = "Edit this set";
       if (set.dropSet) btn.appendChild(el("span", "ds", "DS"));
+      if (set.superset) btn.appendChild(el("span", "ds ss", "SS"));
       btn.addEventListener("click", () => startEdit(set.id));
       td.appendChild(btn);
       tr.appendChild(td);
@@ -980,127 +1023,192 @@ function renderDayTabs() {
   });
 }
 
+// --- Today's Plan ---
+// Tap an exercise to see your last 5 sessions of it; tap "Log set" to open
+// the set sheet. Machine exercises only use history from the gym you're in
+// (weight stacks differ between gyms); free weights use every gym.
+let expandedExercise = null;
+
+function sessionsForExercise(name, { excludeDate } = {}) {
+  const machine = isMachineExercise(name);
+  const lower = name.toLowerCase();
+  const byDate = new Map();
+  entries.forEach((e) => {
+    if (e.exercise.toLowerCase() !== lower || e.date === excludeDate) return;
+    if (machine && currentGym && e.gym !== currentGym) return;
+    if (!byDate.has(e.date)) byDate.set(e.date, []);
+    byDate.get(e.date).push(e);
+  });
+  return [...byDate.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, sets]) => ({
+      date,
+      gym: sets.find((s) => s.gym)?.gym || "",
+      sets: sets.sort((a, b) => a.createdAt - b.createdAt),
+    }));
+}
+
+function setLabel(set) {
+  return formatSet(set) + (set.dropSet ? " DS" : "") + (set.superset ? " SS" : "");
+}
+
+function renderPreviousSessions(planEx) {
+  const box = el("div", "plan-history");
+  const machine = isMachineExercise(planEx.name);
+  const sessions = sessionsForExercise(planEx.name, { excludeDate: todayISO() }).slice(0, 5);
+  const heading = el("div", "plan-history-title", "Your previous 5 sessions");
+  if (machine && currentGym) heading.appendChild(el("span", "plan-history-scope", ` · ${currentGym} only`));
+  box.appendChild(heading);
+  if (!sessions.length) {
+    box.appendChild(
+      el(
+        "p",
+        "plan-history-empty",
+        machine && currentGym
+          ? `Nothing logged at ${currentGym} yet. This machine starts fresh here.`
+          : "Nothing logged for this exercise yet."
+      )
+    );
+    return box;
+  }
+  const table = el("table", "plan-history-table");
+  sessions.forEach((session) => {
+    const tr = el("tr");
+    const dateCell = el("td", "ph-date", formatShortDate(session.date));
+    if (!machine && session.gym && session.gym !== currentGym) dateCell.appendChild(el("span", "ph-gym", session.gym));
+    tr.appendChild(dateCell);
+    const setsCell = el("td", "ph-sets");
+    session.sets.forEach((set) => {
+      const chip = el("span", "ph-set", formatSet(set));
+      if (set.dropSet) chip.appendChild(el("span", "ds", "DS"));
+      if (set.superset) chip.appendChild(el("span", "ds ss", "SS"));
+      setsCell.appendChild(chip);
+    });
+    tr.appendChild(setsCell);
+    table.appendChild(tr);
+  });
+  box.appendChild(table);
+  return box;
+}
+
 function renderPlanList() {
   planList.innerHTML = "";
   const exercises = WORKOUT_PLAN[selectedDay] || [];
-
   exercises.forEach((planEx) => {
     const todaysSets = todaysSetsFor(planEx.name);
-    const done = todaysSets.length > 0;
+    const expanded = expandedExercise === planEx.name;
+    const item = el("div", "plan-item" + (todaysSets.length ? " done" : "") + (expanded ? " expanded" : ""));
 
-    const item = document.createElement("div");
-    item.className = "plan-item" + (done ? " done" : "");
+    const row = el("div", "plan-item-row");
+    const main = el("button", "plan-item-main");
+    main.type = "button";
+    main.setAttribute("aria-expanded", String(expanded));
+    main.appendChild(el("div", "plan-item-name", planEx.name));
+    main.appendChild(el("div", "plan-item-target", `${planEx.sets} sets × ${planEx.reps} reps`));
+    main.addEventListener("click", () => {
+      expandedExercise = expanded ? null : planEx.name;
+      renderPlanList();
+      if (!expanded) syncProgressToExercise(planEx.name);
+    });
+    row.appendChild(main);
 
-    const main = document.createElement("div");
-    main.className = "plan-item-main";
-
-    const name = document.createElement("div");
-    name.className = "plan-item-name";
-    name.textContent = planEx.name;
-    main.appendChild(name);
-
-    const target = document.createElement("div");
-    target.className = "plan-item-target";
-    target.textContent = `Target: ${planEx.sets} sets x ${planEx.reps} reps`;
-    main.appendChild(target);
-
-    if (planEx.cue) {
-      const cue = document.createElement("div");
-      cue.className = "plan-item-cue";
-      cue.textContent = planEx.cue;
-      main.appendChild(cue);
-    }
-
-    if (done) {
-      const doneInfo = document.createElement("div");
-      doneInfo.className = "plan-item-done-info";
-      doneInfo.textContent = todaysSets
-        .map((s, i) => {
-          const weightStr = s.weight ? `${s.weight}${s.unit}` : "bodyweight";
-          return `Set ${i + 1}: ${weightStr} × ${s.reps}${s.dropSet ? " · drop set" : ""}`;
-        })
-        .join("   ");
-      main.appendChild(doneInfo);
-    }
-
-    item.appendChild(main);
-
-    const logBtn = document.createElement("button");
+    const logBtn = el("button", "plan-log-btn", `Log set ${todaysSets.length + 1}`);
     logBtn.type = "button";
-    logBtn.className = "plan-log-btn";
-    logBtn.textContent = `Log set ${todaysSets.length + 1}`;
-    logBtn.addEventListener("click", () => quickFillFromPlan(planEx, todaysSets));
-    item.appendChild(logBtn);
+    logBtn.addEventListener("click", () => openSheet({ exercise: planEx.name, planEx }));
+    row.appendChild(logBtn);
+    item.appendChild(row);
 
+    if (todaysSets.length) {
+      const today = el("div", "plan-today");
+      todaysSets.forEach((set, i) => {
+        const chip = el("button", "today-set", `${i + 1}. ${formatSet(set)}`);
+        chip.type = "button";
+        chip.title = "Edit this set";
+        if (set.dropSet) chip.appendChild(el("span", "ds", "DS"));
+        if (set.superset) chip.appendChild(el("span", "ds ss", "SS"));
+        chip.addEventListener("click", () => startEdit(set.id));
+        today.appendChild(chip);
+      });
+      item.appendChild(today);
+    }
+
+    if (expanded) {
+      if (planEx.cue) item.appendChild(el("div", "plan-item-cue", planEx.cue));
+      item.appendChild(renderPreviousSessions(planEx));
+    }
     planList.appendChild(item);
   });
 }
 
-function quickFillFromPlan(planEx, todaysSets) {
-  editingId = null;
-  submitBtn.textContent = "Log set";
-  exerciseInput.value = planEx.name;
-  repsInput.value = parseRepsLow(planEx.reps);
-  dateInput.value = todayISO();
-  notesInput.value = "";
-  dropSetInput.checked = false;
+// --- Set sheet (log or edit one set) ---
+let sheetState = null; // { exercise, planEx, entry }
 
-  const lastToday = todaysSets && todaysSets.length ? todaysSets[todaysSets.length - 1] : null;
-  const lastEver = entries
-    .filter((e) => e.exercise.toLowerCase() === planEx.name.toLowerCase())
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0];
-  const last = lastToday || lastEver;
-  weightInput.value = last ? last.weight || "" : "";
-  if (last) unitInput.value = last.unit;
+function lastSetFor(name) {
+  const today = todaysSetsFor(name);
+  if (today.length) return today[today.length - 1];
+  const [last] = sessionsForExercise(name);
+  return last ? last.sets[last.sets.length - 1] : null;
+}
 
-  updateLastEntryHint();
-  syncProgressToExercise(planEx.name);
-  document.getElementById("logSection").scrollIntoView({ behavior: "smooth" });
-  weightInput.focus();
+function openSheet({ exercise = "", planEx = null, entry = null }) {
+  sheetState = { exercise, planEx, entry };
+  const askName = !entry && !exercise;
+  sheetExerciseField.hidden = !askName;
+  sheetExercise.value = "";
+  sheetDeleteBtn.hidden = !entry;
+  sheetSaveBtn.textContent = entry ? "Save changes" : "Save set";
+
+  if (entry) {
+    sheetTitle.textContent = entry.exercise;
+    sheetSub.textContent = `Editing a set · ${formatDateLabel(entry.date)}${entry.gym ? ` · ${entry.gym}` : ""}`;
+    sheetWeight.value = entry.weight || "";
+    sheetReps.value = entry.reps;
+    sheetDropSet.checked = !!entry.dropSet;
+    sheetSuperset.checked = !!entry.superset;
+    sheetLast.textContent = "";
+  } else {
+    fillSheetForExercise(exercise, planEx);
+  }
+  setSheet.hidden = false;
+  document.body.classList.add("sheet-open");
+  if (askName) sheetExercise.focus();
+}
+
+function fillSheetForExercise(exercise, planEx) {
+  const setNo = exercise ? todaysSetsFor(exercise).length + 1 : 1;
+  sheetTitle.textContent = exercise || "Log a different exercise";
+  sheetSub.textContent = `Set ${setNo}${currentGym ? ` · ${currentGym}` : ""}`;
+  const last = exercise ? lastSetFor(exercise) : null;
+  sheetWeight.value = last && last.weight ? last.weight : "";
+  sheetReps.value = last ? last.reps : planEx ? parseRepsLow(planEx.reps) : 10;
+  sheetDropSet.checked = false;
+  sheetSuperset.checked = false;
+  sheetLast.textContent = last
+    ? `Last time: ${setLabel(last)} · ${formatDateLabel(last.date)}${last.gym && last.gym !== currentGym ? ` · ${last.gym}` : ""}`
+    : exercise
+      ? "First time logging this here."
+      : "";
+}
+
+function closeSheet() {
+  setSheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+  sheetState = null;
 }
 
 function startEdit(id) {
   const entry = entries.find((e) => e.id === id);
-  if (!entry) return;
-  editingId = id;
-  exerciseInput.value = entry.exercise;
-  gymInput.value = entry.gym || "";
-  repsInput.value = entry.reps;
-  weightInput.value = entry.weight || "";
-  unitInput.value = entry.unit;
-  dateInput.value = entry.date;
-  notesInput.value = entry.notes || "";
-  dropSetInput.checked = !!entry.dropSet;
-  submitBtn.textContent = "Save changes";
-  editActions.hidden = false;
-  syncProgressToExercise(entry.exercise);
-  document.getElementById("logSection").scrollIntoView({ behavior: "smooth" });
-  exerciseInput.focus({ preventScroll: true });
+  if (entry) openSheet({ entry });
 }
 
-function resetForm() {
-  editingId = null;
-  logForm.reset();
-  dateInput.value = todayISO();
-  repsInput.value = 10;
-  gymInput.value = loadLastGym();
-  submitBtn.textContent = "Log set";
-  editActions.hidden = true;
-  lastEntryHint.textContent = "";
-}
-
-// After logging a set, the next one is almost always the same exercise --
-// keep exercise/reps/weight/unit/date as-is and just clear the per-set
-// fields, so the form is immediately ready for "log the next set" without
-// scrolling back up to the plan card.
-function prepareNextSet() {
-  editingId = null;
-  submitBtn.textContent = "Log set";
-  editActions.hidden = true;
-  notesInput.value = "";
-  dropSetInput.checked = false;
-  updateLastEntryHint();
-  weightInput.focus();
+let toastTimer = null;
+function showToast(message) {
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 2200);
 }
 
 // --- Firestore-backed entry storage ---
@@ -1125,7 +1233,7 @@ function subscribeToEntries() {
         }
       }
       renderExerciseDatalist();
-      renderGymDatalist();
+      renderGymSelect();
       renderHistory();
       renderPlanList();
       renderProgressSelect();
@@ -1146,8 +1254,8 @@ async function updateEntry(id, data) {
 }
 
 async function deleteEntry(id) {
-  if (!confirm("Delete this entry?")) return;
-  if (editingId === id) resetForm();
+  if (!confirm("Delete this set?")) return;
+  closeSheet();
   try {
     await entriesCollection().doc(id).delete();
   } catch (err) {
@@ -1155,48 +1263,76 @@ async function deleteEntry(id) {
   }
 }
 
-logForm.addEventListener("submit", async (ev) => {
+setForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const exercise = exerciseInput.value.trim();
-  if (!exercise) return;
-
+  if (!sheetState) return;
+  const { entry, planEx } = sheetState;
+  const exercise = entry ? entry.exercise : sheetState.exercise || sheetExercise.value.trim();
+  if (!exercise) {
+    sheetExercise.focus();
+    return;
+  }
+  const reps = Number(sheetReps.value);
+  if (!reps || reps < 1) {
+    sheetReps.focus();
+    return;
+  }
   const data = {
-    exercise,
-    gym: gymInput.value.trim(),
-    reps: Number(repsInput.value),
-    weight: weightInput.value ? Number(weightInput.value) : 0,
-    unit: unitInput.value,
-    date: dateInput.value || todayISO(),
-    notes: notesInput.value.trim(),
-    dropSet: dropSetInput.checked,
+    weight: sheetWeight.value ? Number(sheetWeight.value) : 0,
+    reps,
+    dropSet: sheetDropSet.checked,
+    superset: sheetSuperset.checked,
   };
-
-  submitBtn.disabled = true;
+  sheetSaveBtn.disabled = true;
   try {
-    if (editingId) {
-      await updateEntry(editingId, data);
-      resetForm();
+    if (entry) {
+      await updateEntry(entry.id, data);
+      showToast("Set updated");
     } else {
-      await addEntry(data);
-      saveLastGym(data.gym);
-      prepareNextSet();
+      const setNo = todaysSetsFor(exercise).length + 1;
+      await addEntry({ ...data, exercise, gym: currentGym, unit: "kg", date: todayISO(), notes: "" });
+      showToast(`Set ${setNo} saved · ${exercise}`);
+      if (planEx) expandedExercise = exercise;
     }
+    closeSheet();
   } catch (err) {
-    alert("Could not save entry: " + err.message);
+    alert("Could not save set: " + err.message);
   } finally {
-    submitBtn.disabled = false;
+    sheetSaveBtn.disabled = false;
   }
 });
 
-exerciseInput.addEventListener("input", () => {
-  updateLastEntryHint();
-  syncProgressToExercise(exerciseInput.value);
+document.querySelectorAll(".step-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const input = document.getElementById(btn.dataset.target);
+    const step = Number(btn.dataset.step);
+    const min = Number(input.min) || 0;
+    const next = Math.max(min, Math.round(((Number(input.value) || 0) + step) * 100) / 100);
+    input.value = next;
+  });
 });
 
-document.getElementById("deleteEditBtn").addEventListener("click", () => {
-  if (editingId) deleteEntry(editingId);
+sheetExercise.addEventListener("change", () => {
+  const name = sheetExercise.value.trim();
+  const exact = uniqueExerciseNames().find((n) => n.toLowerCase() === name.toLowerCase());
+  if (exact) {
+    sheetExercise.value = exact;
+    fillSheetForExercise(exact, null);
+    sheetTitle.textContent = "Log a different exercise";
+  }
 });
-document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+
+sheetDeleteBtn.addEventListener("click", () => {
+  if (sheetState && sheetState.entry) deleteEntry(sheetState.entry.id);
+});
+document.getElementById("sheetCloseBtn").addEventListener("click", closeSheet);
+setSheet.addEventListener("click", (ev) => {
+  if (ev.target === setSheet) closeSheet();
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !setSheet.hidden) closeSheet();
+});
+otherExerciseBtn.addEventListener("click", () => openSheet({}));
 
 historyMoreBtn.addEventListener("click", () => {
   historyShown += HISTORY_PAGE;
@@ -1348,9 +1484,8 @@ signOutBtn.addEventListener("click", () => {
   firebase.auth().signOut();
 });
 
-dateInput.value = todayISO();
-gymInput.value = loadLastGym();
 renderDayTabs();
+renderGymSelect();
 renderPlanList();
 
 renderStopwatch();
