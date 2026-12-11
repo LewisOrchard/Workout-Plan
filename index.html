@@ -88,66 +88,16 @@
     </section>
 
     <section class="card" id="planSection">
-      <h2>Today's Plan</h2>
+      <div class="plan-header">
+        <h2>Today's Plan</h2>
+        <label class="gym-picker">
+          <span class="visually-hidden">Gym</span>
+          <select id="gymSelect" aria-label="Gym you're training at"></select>
+        </label>
+      </div>
       <div class="day-tabs" id="dayTabs"></div>
       <div id="planList" class="plan-list"></div>
-    </section>
-
-    <section class="card" id="logSection">
-      <h2>Log a set</h2>
-      <form id="logForm">
-        <div class="field">
-          <label for="exerciseInput">Exercise</label>
-          <input list="exerciseList" id="exerciseInput" name="exercise" placeholder="e.g. Bench press" required autocomplete="off" />
-          <datalist id="exerciseList"></datalist>
-          <span id="lastEntryHint" class="hint"></span>
-        </div>
-
-        <div class="field">
-          <label for="gymInput">Gym (optional)</label>
-          <input list="gymList" id="gymInput" name="gym" placeholder="e.g. Liontown" autocomplete="off" />
-          <datalist id="gymList"></datalist>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label for="repsInput">Reps</label>
-            <input type="number" id="repsInput" name="reps" min="1" step="1" inputmode="numeric" value="10" required />
-          </div>
-          <div class="field">
-            <label for="weightInput">Weight</label>
-            <input type="number" id="weightInput" name="weight" min="0" step="0.25" inputmode="decimal" placeholder="0" />
-          </div>
-          <div class="field field-unit">
-            <label for="unitInput">Unit</label>
-            <select id="unitInput" name="unit">
-              <option value="kg">kg</option>
-              <option value="lb">lb</option>
-            </select>
-          </div>
-        </div>
-
-        <label class="checkbox-field" for="dropSetInput">
-          <input type="checkbox" id="dropSetInput" name="dropSet" />
-          Drop set
-        </label>
-
-        <div class="field">
-          <label for="dateInput">Date</label>
-          <input type="date" id="dateInput" name="date" required />
-        </div>
-
-        <div class="field">
-          <label for="notesInput">Notes (optional)</label>
-          <input type="text" id="notesInput" name="notes" placeholder="e.g. felt strong, last set to failure" />
-        </div>
-
-        <button type="submit" class="primary-btn">Log set</button>
-        <div class="edit-actions" id="editActions" hidden>
-          <button type="button" id="deleteEditBtn" class="delete-set-btn">Delete set</button>
-          <button type="button" id="cancelEditBtn" class="icon-btn">Cancel</button>
-        </div>
-      </form>
+      <button type="button" id="otherExerciseBtn" class="other-exercise-btn">+ Log a different exercise</button>
     </section>
 
     <section class="card" id="progressSection">
@@ -223,6 +173,55 @@
     </section>
     </main>
   </div>
+
+  <div id="setSheet" class="sheet-backdrop" hidden>
+    <form id="setForm" class="sheet" novalidate>
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title" id="sheetTitle">Log set</div>
+          <div class="sheet-sub" id="sheetSub"></div>
+        </div>
+        <button type="button" class="sheet-close" id="sheetCloseBtn" aria-label="Close">×</button>
+      </div>
+
+      <div class="field" id="sheetExerciseField" hidden>
+        <label for="sheetExercise">Exercise</label>
+        <input list="exerciseList" id="sheetExercise" placeholder="e.g. Bench press" autocomplete="off" />
+        <datalist id="exerciseList"></datalist>
+      </div>
+
+      <div class="stepper-row">
+        <div class="stepper">
+          <label for="sheetWeight">Kilos</label>
+          <div class="stepper-control">
+            <button type="button" class="step-btn" data-target="sheetWeight" data-step="-2.5" aria-label="2.5 kg less">−</button>
+            <input type="number" id="sheetWeight" min="0" step="0.25" inputmode="decimal" placeholder="0" />
+            <button type="button" class="step-btn" data-target="sheetWeight" data-step="2.5" aria-label="2.5 kg more">+</button>
+          </div>
+        </div>
+        <div class="stepper">
+          <label for="sheetReps">Reps</label>
+          <div class="stepper-control">
+            <button type="button" class="step-btn" data-target="sheetReps" data-step="-1" aria-label="One rep less">−</button>
+            <input type="number" id="sheetReps" min="1" step="1" inputmode="numeric" />
+            <button type="button" class="step-btn" data-target="sheetReps" data-step="1" aria-label="One rep more">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="sheetDropSet" /><span>DS · Drop set</span></label>
+        <label class="toggle"><input type="checkbox" id="sheetSuperset" /><span>SS · Superset</span></label>
+      </div>
+
+      <p class="sheet-last" id="sheetLast"></p>
+
+      <button type="submit" class="primary-btn sheet-save" id="sheetSaveBtn">Save set</button>
+      <button type="button" class="delete-set-btn" id="sheetDeleteBtn" hidden>Delete set</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
