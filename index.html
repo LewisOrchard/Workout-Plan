@@ -95,6 +95,7 @@
           <select id="gymSelect" aria-label="Gym you're training at"></select>
         </label>
       </div>
+      <div id="challengeArea" class="challenge-area"></div>
       <div class="day-tabs" id="dayTabs"></div>
       <div id="planList" class="plan-list"></div>
       <button type="button" id="otherExerciseBtn" class="other-exercise-btn">+ Log a different exercise</button>
@@ -218,6 +219,44 @@
 
       <button type="submit" class="primary-btn sheet-save" id="sheetSaveBtn">Save set</button>
       <button type="button" class="delete-set-btn" id="sheetDeleteBtn" hidden>Delete set</button>
+    </form>
+  </div>
+
+  <div id="challengeSheet" class="sheet-backdrop" hidden>
+    <form id="challengeForm" class="sheet" novalidate>
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title" id="challengeSheetTitle">New challenge</div>
+          <div class="sheet-sub">Sits above your plan every day until it ends.</div>
+        </div>
+        <button type="button" class="sheet-close" id="challengeCloseBtn" aria-label="Close">×</button>
+      </div>
+
+      <div class="field">
+        <label for="challengeName">Name</label>
+        <input id="challengeName" placeholder="e.g. 30-Day Arms" autocomplete="off" />
+      </div>
+
+      <div class="field-row two">
+        <div class="field">
+          <label for="challengeDays">Length (days)</label>
+          <input type="number" id="challengeDays" min="1" max="365" step="1" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="challengeStart">Start date</label>
+          <input type="date" id="challengeStart" />
+        </div>
+      </div>
+
+      <div class="slot-editor">
+        <div class="slot-editor-title">Every day, do one exercise from each group</div>
+        <div id="slotList" class="slot-list"></div>
+        <button type="button" id="addSlotBtn" class="other-exercise-btn">+ Add a group</button>
+      </div>
+
+      <p id="challengeError" class="auth-error" hidden></p>
+      <button type="submit" class="primary-btn sheet-save" id="challengeSaveBtn">Start challenge</button>
+      <button type="button" class="delete-set-btn" id="challengeDeleteBtn" hidden>Delete challenge</button>
     </form>
   </div>
 

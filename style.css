@@ -1141,6 +1141,319 @@ body.sheet-open {
   margin-top: 0;
 }
 
+/* --- Challenges --- */
+.challenge-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.challenge-card {
+  border: 1px solid var(--gold);
+  border-radius: 14px;
+  padding: 12px;
+  background: linear-gradient(180deg, rgba(201, 165, 87, 0.1), rgba(201, 165, 87, 0.02));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.challenge-card.paused {
+  border-color: var(--border);
+  background: var(--surface-alt);
+  padding: 10px 12px;
+}
+
+.challenge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.challenge-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.challenge-kicker {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.challenge-name {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-align: left;
+  cursor: pointer;
+}
+
+.challenge-card.paused .challenge-name {
+  font-size: 1.1rem;
+  color: var(--text-dim);
+}
+
+.challenge-meta {
+  font-size: 0.8rem;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.challenge-card.paused .challenge-meta,
+.challenge-card.paused .challenge-kicker {
+  color: var(--text-faint);
+}
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 50px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  transition: background 0.15s ease, border-color 0.15s ease;
+  pointer-events: none;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--gold-soft-bg);
+  border-color: var(--gold);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(20px);
+  background: var(--gold-bright);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.challenge-dots {
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 4px;
+}
+
+.cdot {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--surface-raised);
+  border: 1px solid transparent;
+}
+
+.cdot.done {
+  background: var(--gold);
+}
+
+.cdot.missed {
+  background: transparent;
+  border-color: rgba(210, 122, 112, 0.55);
+}
+
+.cdot.is-today {
+  border: 2px solid var(--gold-bright);
+}
+
+.slot-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: default;
+}
+
+.slot-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.slot-select {
+  padding: 6px 8px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  background-color: var(--surface);
+}
+
+.slot-more {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.challenge-done {
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #171410;
+  background: var(--gold);
+  border-radius: 8px;
+  padding: 7px;
+}
+
+.challenge-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--down);
+}
+
+.new-challenge-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.challenge-area:has(.challenge-card) .new-challenge-btn {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.field-row.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+#challengeForm {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.slot-editor-title {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slot-edit {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface-alt);
+}
+
+.slot-edit-top {
+  display: flex;
+  gap: 8px;
+}
+
+.slot-edit-label {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.82rem;
+}
+
+.slot-edit-remove {
+  background: none;
+  border: none;
+  color: var(--down);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--gold-soft-bg);
+  border: 1px solid rgba(201, 165, 87, 0.45);
+  color: var(--gold-bright);
+  border-radius: 999px;
+  padding: 4px 4px 4px 10px;
+  font-size: 0.8rem;
+}
+
+.slot-chip-x {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.slot-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+#challengeSheet .other-exercise-btn {
+  margin-top: 8px;
+}
+
 .toast {
   position: fixed;
   left: 50%;
