@@ -1159,12 +1159,6 @@ body.sheet-open {
   gap: 10px;
 }
 
-.challenge-card.paused {
-  border-color: var(--border);
-  background: var(--surface-alt);
-  padding: 10px 12px;
-}
-
 .challenge-head {
   display: flex;
   align-items: center;
@@ -1187,32 +1181,17 @@ body.sheet-open {
 }
 
 .challenge-name {
-  background: none;
-  border: none;
-  padding: 0;
   color: var(--text);
   font-family: var(--font-display);
   font-size: 1.45rem;
   letter-spacing: 0.04em;
   line-height: 1.1;
-  text-align: left;
-  cursor: pointer;
-}
-
-.challenge-card.paused .challenge-name {
-  font-size: 1.1rem;
-  color: var(--text-dim);
 }
 
 .challenge-meta {
   font-size: 0.8rem;
   color: var(--gold-bright);
   font-variant-numeric: tabular-nums;
-}
-
-.challenge-card.paused .challenge-meta,
-.challenge-card.paused .challenge-kicker {
-  color: var(--text-faint);
 }
 
 .switch {
@@ -1345,23 +1324,6 @@ body.sheet-open {
   color: var(--down);
 }
 
-.new-challenge-btn {
-  align-self: flex-start;
-  background: none;
-  border: none;
-  color: var(--gold-bright);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 2px 0;
-  cursor: pointer;
-}
-
-.challenge-area:has(.challenge-card) .new-challenge-btn {
-  color: var(--text-dim);
-  font-weight: 500;
-}
-
 .field-row.two {
   grid-template-columns: 1fr 1fr;
 }
@@ -1452,6 +1414,69 @@ body.sheet-open {
 
 #challengeSheet .other-exercise-btn {
   margin-top: 8px;
+}
+
+.menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-section-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.menu-hint,
+.menu-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.menu-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-row-name {
+  font-weight: 600;
+}
+
+.menu-row-meta {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-signout {
+  align-self: flex-start;
+  margin-top: 6px;
 }
 
 .toast {

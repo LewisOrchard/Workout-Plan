@@ -72,7 +72,14 @@
         </svg>
       </span>
       <h1>Workout Log</h1>
-      <button id="signOutBtn" class="icon-btn" title="Sign out">Sign out</button>
+      <button id="menuBtn" class="icon-btn menu-btn" aria-haspopup="dialog">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+        Menu
+      </button>
     </header>
 
     <main>
@@ -220,6 +227,24 @@
       <button type="submit" class="primary-btn sheet-save" id="sheetSaveBtn">Save set</button>
       <button type="button" class="delete-set-btn" id="sheetDeleteBtn" hidden>Delete set</button>
     </form>
+  </div>
+
+  <div id="menuSheet" class="sheet-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="menuTitle">
+      <div class="sheet-head">
+        <div class="sheet-title" id="menuTitle">Menu</div>
+        <button type="button" class="sheet-close" id="menuCloseBtn" aria-label="Close">×</button>
+      </div>
+
+      <section class="menu-section">
+        <div class="menu-section-title">Challenges</div>
+        <p class="menu-hint">Switch a challenge on to show it at the top of Today's Plan.</p>
+        <div id="menuChallengeList" class="menu-list"></div>
+        <button type="button" id="menuNewChallengeBtn" class="other-exercise-btn">+ New challenge</button>
+      </section>
+
+      <button type="button" id="signOutBtn" class="icon-btn menu-signout">Sign out</button>
+    </div>
   </div>
 
   <div id="challengeSheet" class="sheet-backdrop" hidden>

@@ -125,6 +125,8 @@ const addSlotBtn = document.getElementById("addSlotBtn");
 const challengeError = document.getElementById("challengeError");
 const challengeSaveBtn = document.getElementById("challengeSaveBtn");
 const challengeDeleteBtn = document.getElementById("challengeDeleteBtn");
+const menuSheet = document.getElementById("menuSheet");
+const menuChallengeList = document.getElementById("menuChallengeList");
 const historyList = document.getElementById("historyList");
 const emptyState = document.getElementById("emptyState");
 const historyMoreBtn = document.getElementById("historyMoreBtn");
@@ -1272,11 +1274,11 @@ function defaultSlotExercise(slot) {
 
 function challengeSwitch(challenge) {
   const label = el("label", "switch");
-  label.title = challenge.active ? "Turn this challenge off" : "Turn this challenge on";
+  label.title = challenge.active ? "Hide from Today's Plan" : "Show on Today's Plan";
   const input = el("input");
   input.type = "checkbox";
   input.checked = !!challenge.active;
-  input.setAttribute("aria-label", `${challenge.name} on or off`);
+  input.setAttribute("aria-label", `Show ${challenge.name} on Today's Plan`);
   input.addEventListener("change", async () => {
     try {
       await challengesCollection().doc(challenge.id).update({ active: input.checked });
@@ -1292,27 +1294,15 @@ function challengeSwitch(challenge) {
 
 function renderChallengeCard(challenge, byDate) {
   const status = challengeStatus(challenge, byDate);
-  const card = el("div", "challenge-card" + (challenge.active ? "" : " paused"));
+  const card = el("div", "challenge-card");
 
   const head = el("div", "challenge-head");
-  const titleBtn = el("button", "challenge-name", challenge.name);
-  titleBtn.type = "button";
-  titleBtn.title = "Edit challenge";
-  titleBtn.addEventListener("click", () => openChallengeSheet(challenge));
   const titleWrap = el("div", "challenge-title");
   titleWrap.appendChild(el("span", "challenge-kicker", "Challenge"));
-  titleWrap.appendChild(titleBtn);
-  let meta;
-  if (status.notStarted) meta = `Starts ${formatDateLabel(challenge.startDate)}`;
-  else if (status.finished) meta = `Finished · ${status.doneDays}/${challenge.days} days`;
-  else meta = `Day ${status.dayNo} of ${challenge.days}` + (status.streak > 1 ? ` · ${status.streak}-day streak` : "");
-  if (!challenge.active) meta += " · off";
-  titleWrap.appendChild(el("span", "challenge-meta", meta));
+  titleWrap.appendChild(el("span", "challenge-name", challenge.name));
+  titleWrap.appendChild(el("span", "challenge-meta", challengeMeta(challenge, status)));
   head.appendChild(titleWrap);
-  head.appendChild(challengeSwitch(challenge));
   card.appendChild(head);
-
-  if (!challenge.active) return card;
 
   const dots = el("div", "challenge-dots");
   dots.setAttribute("aria-label", `${status.doneDays} of ${challenge.days} days done`);
@@ -1349,22 +1339,84 @@ function renderChallengeCard(challenge, byDate) {
   return card;
 }
 
+function challengeMeta(challenge, status) {
+  if (status.notStarted) return `Starts ${formatDateLabel(challenge.startDate)}`;
+  if (status.finished) return `Finished · ${status.doneDays}/${challenge.days} days`;
+  return `Day ${status.dayNo} of ${challenge.days}` + (status.streak > 1 ? ` · ${status.streak}-day streak` : "");
+}
+
+function sortedChallenges() {
+  return challenges.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
 function renderChallenges() {
   challengeArea.innerHTML = "";
   if (challengesError) {
     challengeArea.appendChild(el("p", "challenge-error", challengesError));
+    challengeArea.hidden = false;
     return;
   }
   const byDate = exercisesByDate();
-  const sorted = challenges
-    .slice()
-    .sort((a, b) => Number(!!b.active) - Number(!!a.active) || (a.createdAt || 0) - (b.createdAt || 0));
-  sorted.forEach((c) => challengeArea.appendChild(renderChallengeCard(c, byDate)));
-  const add = el("button", "new-challenge-btn", challenges.length ? "+ New challenge" : "+ Start a challenge");
-  add.type = "button";
-  add.addEventListener("click", () => openChallengeSheet(null));
-  challengeArea.appendChild(add);
+  sortedChallenges()
+    .filter((c) => c.active)
+    .forEach((c) => challengeArea.appendChild(renderChallengeCard(c, byDate)));
+  challengeArea.hidden = !challengeArea.children.length;
+  if (!menuSheet.hidden) renderMenuChallenges();
 }
+
+// --- Menu: challenges live here so they can't be switched off or edited
+// by an accidental tap mid-workout. ---
+function renderMenuChallenges() {
+  menuChallengeList.innerHTML = "";
+  if (challengesError) {
+    menuChallengeList.appendChild(el("p", "challenge-error", challengesError));
+    return;
+  }
+  if (!challenges.length) {
+    menuChallengeList.appendChild(el("p", "menu-empty", "No challenges yet."));
+    return;
+  }
+  const byDate = exercisesByDate();
+  sortedChallenges().forEach((c) => {
+    const row = el("div", "menu-row");
+    const info = el("div", "menu-row-info");
+    info.appendChild(el("div", "menu-row-name", c.name));
+    info.appendChild(
+      el("div", "menu-row-meta", challengeMeta(c, challengeStatus(c, byDate)) + (c.active ? "" : " · hidden"))
+    );
+    row.appendChild(info);
+    const edit = el("button", "icon-btn", "Edit");
+    edit.type = "button";
+    edit.addEventListener("click", () => {
+      closeMenu();
+      openChallengeSheet(c);
+    });
+    row.appendChild(edit);
+    row.appendChild(challengeSwitch(c));
+    menuChallengeList.appendChild(row);
+  });
+}
+
+function openMenu() {
+  renderMenuChallenges();
+  menuSheet.hidden = false;
+  document.body.classList.add("sheet-open");
+}
+
+function closeMenu() {
+  menuSheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+}
+
+document.getElementById("menuBtn").addEventListener("click", openMenu);
+document.getElementById("menuCloseBtn").addEventListener("click", closeMenu);
+menuSheet.addEventListener("click", (ev) => {
+  if (ev.target === menuSheet) closeMenu();
+});
+document.getElementById("menuNewChallengeBtn").addEventListener("click", () => {
+  closeMenu();
+  openChallengeSheet(null);
+});
 
 // --- Challenge editor ---
 let editingChallenge = null;
@@ -1748,6 +1800,7 @@ setSheet.addEventListener("click", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !setSheet.hidden) closeSheet();
   else if (ev.key === "Escape" && !challengeSheet.hidden) closeChallengeSheet();
+  else if (ev.key === "Escape" && !menuSheet.hidden) closeMenu();
 });
 otherExerciseBtn.addEventListener("click", () => openSheet({}));
 
