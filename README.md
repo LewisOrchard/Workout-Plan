@@ -24,6 +24,12 @@ home — no build step, just a static site backed by a free Firebase project.
   can vary set to set. Today's sets show as chips under the exercise
   (e.g. "1. 20kg×9 DS"); tap one to edit or delete it
 - **+ Log a different exercise** for anything not in the plan
+- **Challenges** (e.g. a 30-day arms challenge): set one up from the
+  header **Menu** with a name, length, start date and groups of exercises
+  (e.g. Bicep, Tricep). Switched on, it sits at the top of Today's Plan with
+  a dropdown per group, a progress square per day and your streak; a day
+  counts once every group has a set. Show, hide, edit or delete challenges
+  from the Menu
 - **History** at a glance: one row per workout day showing the workout type,
   gym, and how many exercises went up ▲, down ▼ or stayed the same = versus
   the previous session. Tap a day to open a table with one row per exercise,
@@ -76,7 +82,7 @@ sync it between devices.
    rules_version = '2';
    service cloud.firestore {
      match /databases/{database}/documents {
-       match /users/{userId}/entries/{entryId} {
+       match /users/{userId}/{collection}/{docId} {
          allow read, write: if request.auth != null && request.auth.uid == userId;
        }
      }
@@ -84,7 +90,7 @@ sync it between devices.
    ```
 
    This makes sure only your signed-in account can read or write your own
-   entries.
+   data (your logged sets and your challenges).
 
 ### 4. Commit and host it
 
