@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=2026-12-12.1" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -59,6 +59,8 @@
       </form>
     </div>
   </div>
+
+  <button type="button" id="updateBar" class="update-bar" hidden>New version available. Tap to update</button>
 
   <div id="appRoot" hidden>
     <header class="app-header">
@@ -243,6 +245,12 @@
         <button type="button" id="menuNewChallengeBtn" class="other-exercise-btn">+ New challenge</button>
       </section>
 
+      <section class="menu-section">
+        <div class="menu-section-title">App</div>
+        <button type="button" id="reloadAppBtn" class="icon-btn menu-reload">Reload app</button>
+        <p class="menu-hint" id="appVersionText"></p>
+      </section>
+
       <button type="button" id="signOutBtn" class="icon-btn menu-signout">Sign out</button>
     </div>
   </div>
@@ -290,8 +298,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js"></script>
-  <script src="plan.js"></script>
-  <script src="app.js"></script>
+  <script src="firebase-config.js?v=2026-12-12.1"></script>
+  <script src="plan.js?v=2026-12-12.1"></script>
+  <script src="app.js?v=2026-12-12.1"></script>
 </body>
 </html>

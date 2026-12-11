@@ -1,3 +1,8 @@
+// Bump APP_VERSION here, in version.json and in the ?v= on every file in
+// index.html with each deploy. A home screen app can keep running an old
+// copy for days, so it checks version.json and offers a one-tap update.
+const APP_VERSION = "2026-12-12.1";
+
 function todayISO() {
   const d = new Date();
   const offset = d.getTimezoneOffset();
@@ -1908,6 +1913,33 @@ document.getElementById("removeImportInput").addEventListener("change", async (e
     ev.target.value = "";
   }
 });
+
+// --- Updates ---
+const updateBar = document.getElementById("updateBar");
+
+function reloadApp() {
+  // A fresh query string skips any cached copy of the page.
+  location.replace(location.pathname + "?v=" + Date.now());
+}
+
+async function checkForUpdate() {
+  try {
+    const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    updateBar.hidden = !version || version === APP_VERSION;
+  } catch {
+    // offline or not served over http: nothing to compare against
+  }
+}
+
+updateBar.addEventListener("click", reloadApp);
+document.getElementById("reloadAppBtn").addEventListener("click", reloadApp);
+document.getElementById("appVersionText").textContent = `Version ${APP_VERSION}`;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkForUpdate();
+});
+checkForUpdate();
 
 // --- Auth ---
 
