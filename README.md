@@ -7,29 +7,30 @@ home — no build step, just a static site backed by a free Firebase project.
 ## Features
 
 - "Today's Plan" tabs (Push/Pull/Legs/Accessories) pre-loaded with your
-  exercises, target sets/reps, and form cues — tap **Log set** to quick-fill
-  the form with the target reps and your last-used weight
+  exercises and target sets/reps. Tap **Log set** to open a quick panel with
+  kilos and reps (− / + buttons, prefilled from your last set) and **DS**
+  (drop set) / **SS** (superset) toggles. Tap the exercise itself to see your
+  previous 5 sessions of it, plus its form cue
+- A **gym picker** beside Today's Plan (with **+ Add new gym…**). Every set is
+  saved to the gym you've picked. Machine and cable exercises only use
+  history from that gym, so a new gym starts fresh; free weights use every gym
 - The right day tab is pre-selected automatically based on what you last
   logged (e.g. logged Push yesterday → Pull is selected today), not a fixed
   weekday schedule — so it still works with rest days or an irregular
   routine. Switching tabs manually sticks for the rest of that day.
 - A Start/Pause/Reset stopwatch at the top of the page, for timing rest or
   the whole session
-- Log **one set at a time** (reps, weight in kg/lb, date, a drop set
-  checkbox, optional notes) — since real sets vary in weight/reps, there's
-  no aggregate "3 sets of X" entry; each set you log is its own row, marked
-  with a "Drop set" badge in Today's Plan and History when checked
-- Shows your progress today per exercise (e.g. "Set 1: 19.5kg × 17, Set 2:
-  21.25kg × 15...") and your last logged set as you type an exercise name
+- Log **one set at a time**: each set is its own row, so weights and reps
+  can vary set to set. Today's sets show as chips under the exercise
+  (e.g. "1. 20kg×9 DS"); tap one to edit or delete it
+- **+ Log a different exercise** for anything not in the plan
 - **History** at a glance: one row per workout day showing the workout type,
   gym, and how many exercises went up ▲, down ▼ or stayed the same = versus
   the previous session. Tap a day to open a table with one row per exercise,
   a "vs last" column (your previous best set and its date), and one column
   per set. Machine exercises are compared within the same gym only. The
   10 most recent days show first; "Show more days" loads older ones.
-- Tap any set in the History table to edit it, or delete it from the edit form
-- An optional **Gym** field when logging a set, remembered between sets so
-  you only type it once per session
+- Tap any set in the History table to edit or delete it
 - **Exercise Progress**: pick an exercise to see a personal best, your last
   session, a chart of your best set per session over time, and a session ×
   set comparison table (one row per session, one column per set, just like a
