@@ -1534,6 +1534,91 @@ body.sheet-open {
   align-self: flex-start;
 }
 
+.plan-sheet {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.plan-sheet .day-tabs {
+  margin-bottom: 0;
+}
+
+.plan-edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-edit-row {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.plan-edit-row.open {
+  border-color: var(--gold);
+}
+
+.plan-edit-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-edit-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.plan-edit-name {
+  font-weight: 600;
+}
+
+.plan-edit-sub {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.plan-edit-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.plan-edit-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.plan-edit-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 6px 6px;
+}
+
+.plan-edit-label {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
 .toast {
   position: fixed;
   left: 50%;

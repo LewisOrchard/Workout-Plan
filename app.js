@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-12.2";
+const APP_VERSION = "2026-12-12.3";
 
 function todayISO() {
   const d = new Date();
@@ -16,17 +16,23 @@ function todayISO() {
 const PLAN_DAY_KEY = "workout-log-selected-day";
 const planDays = Object.keys(WORKOUT_PLAN);
 
-const EXERCISE_DAY_INDEX = (() => {
+// The plan starts as WORKOUT_PLAN (plan.js); once you edit it in the app,
+// your version is saved at users/{uid}/plan/current and used everywhere.
+let plan = JSON.parse(JSON.stringify(WORKOUT_PLAN));
+
+function buildDayIndex() {
   const index = new Map();
   planDays.forEach((day) => {
-    WORKOUT_PLAN[day].forEach((ex) => {
+    (plan[day] || []).forEach((ex) => {
       const key = ex.name.toLowerCase();
       if (!index.has(key)) index.set(key, new Set());
       index.get(key).add(day);
     });
   });
   return index;
-})();
+}
+
+let EXERCISE_DAY_INDEX = buildDayIndex();
 
 function loadDayChoice() {
   try {
@@ -131,6 +137,9 @@ const challengeError = document.getElementById("challengeError");
 const challengeSaveBtn = document.getElementById("challengeSaveBtn");
 const challengeDeleteBtn = document.getElementById("challengeDeleteBtn");
 const menuSheet = document.getElementById("menuSheet");
+const planSheet = document.getElementById("planSheet");
+const planEditTabs = document.getElementById("planEditTabs");
+const planEditList = document.getElementById("planEditList");
 const menuChallengeList = document.getElementById("menuChallengeList");
 const historyList = document.getElementById("historyList");
 const emptyState = document.getElementById("emptyState");
@@ -445,7 +454,7 @@ function syncProgressToExercise(name) {
 function isMachineExercise(name) {
   const lower = name.toLowerCase();
   for (const day of planDays) {
-    const match = WORKOUT_PLAN[day].find((ex) => ex.name.toLowerCase() === lower);
+    const match = (plan[day] || []).find((ex) => ex.name.toLowerCase() === lower);
     if (match) return !!match.machine;
   }
   // Not in the plan (e.g. added for a challenge): guess from the name.
@@ -1180,7 +1189,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10", date = 
 function renderPlanList() {
   renderChallenges();
   planList.innerHTML = "";
-  (WORKOUT_PLAN[selectedDay] || []).forEach((planEx) => {
+  (plan[selectedDay] || []).forEach((planEx) => {
     planList.appendChild(
       exerciseItem({
         key: planEx.name,
@@ -1719,6 +1728,27 @@ function challengesCollection() {
 }
 
 let unsubscribeChallenges = null;
+let unsubscribePlan = null;
+
+function planDoc() {
+  return firebase.firestore().collection("users").doc(currentUser.uid).collection("plan").doc("current");
+}
+
+function applyPlan(days) {
+  const next = JSON.parse(JSON.stringify(WORKOUT_PLAN));
+  if (days) planDays.forEach((d) => Array.isArray(days[d]) && (next[d] = days[d]));
+  plan = next;
+  EXERCISE_DAY_INDEX = buildDayIndex();
+  renderPlanList();
+  if (progressSelect.value) renderProgress();
+}
+
+function subscribeToPlan() {
+  unsubscribePlan = planDoc().onSnapshot(
+    (snap) => applyPlan(snap.exists ? snap.data().days : null),
+    (err) => console.error("Failed to sync plan:", err)
+  );
+}
 
 function subscribeToChallenges() {
   unsubscribeChallenges = challengesCollection().onSnapshot(
@@ -1855,6 +1885,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !setSheet.hidden) closeSheet();
   else if (ev.key === "Escape" && !challengeSheet.hidden) closeChallengeSheet();
   else if (ev.key === "Escape" && !menuSheet.hidden) closeMenu();
+  else if (ev.key === "Escape" && !planSheet.hidden) closePlanSheet();
 });
 otherExerciseBtn.addEventListener("click", () => openSheet({}));
 
@@ -1963,6 +1994,203 @@ document.getElementById("removeImportInput").addEventListener("change", async (e
   }
 });
 
+// --- Plan editor (Menu -> Edit plan) ---
+// Works on a draft copy; nothing changes until you tap Save plan.
+let planDraft = null;
+let planEditDay = planDays[0];
+let planEditOpen = -1; // index of the exercise whose fields are open
+
+function openPlanSheet() {
+  planDraft = JSON.parse(JSON.stringify(plan));
+  planEditDay = selectedDay;
+  planEditOpen = -1;
+  renderPlanEditor();
+  planSheet.hidden = false;
+  document.body.classList.add("sheet-open");
+}
+
+function closePlanSheet() {
+  planSheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+  planDraft = null;
+}
+
+function planFieldsFor(ex) {
+  const box = el("div", "plan-edit-fields");
+  const field = (labelText, input) => {
+    const wrap = el("label", "field");
+    wrap.appendChild(el("span", "plan-edit-label", labelText));
+    wrap.appendChild(input);
+    return wrap;
+  };
+  const name = el("input");
+  name.value = ex.name;
+  name.setAttribute("list", "exerciseList");
+  name.placeholder = "Exercise name";
+  name.addEventListener("input", () => {
+    ex.name = name.value;
+  });
+  name.addEventListener("change", () => {
+    const exact = uniqueExerciseNames().find((n) => n.toLowerCase() === name.value.trim().toLowerCase());
+    ex.name = exact || name.value.trim();
+    name.value = ex.name;
+    if (exact && name.dataset.auto !== "done") {
+      // Picking a logged machine/cable exercise sets the toggle for you.
+      ex.machine = isMachineExercise(exact);
+      name.dataset.auto = "done";
+      renderPlanEditor();
+    }
+  });
+  box.appendChild(field("Exercise", name));
+
+  const row = el("div", "field-row two");
+  const sets = el("input");
+  sets.type = "number";
+  sets.min = "1";
+  sets.inputMode = "numeric";
+  sets.value = ex.sets;
+  sets.addEventListener("input", () => {
+    ex.sets = Number(sets.value) || 1;
+  });
+  row.appendChild(field("Sets", sets));
+  const reps = el("input");
+  reps.value = ex.reps;
+  reps.placeholder = "e.g. 8-12";
+  reps.addEventListener("input", () => {
+    ex.reps = reps.value.trim();
+  });
+  row.appendChild(field("Reps", reps));
+  box.appendChild(row);
+
+  const cue = el("input");
+  cue.value = ex.cue || "";
+  cue.placeholder = "Form cue (optional)";
+  cue.addEventListener("input", () => {
+    ex.cue = cue.value;
+  });
+  box.appendChild(field("Cue", cue));
+
+  const machine = el("label", "checkbox-field");
+  const cb = el("input");
+  cb.type = "checkbox";
+  cb.checked = !!ex.machine;
+  cb.addEventListener("change", () => {
+    ex.machine = cb.checked;
+  });
+  machine.appendChild(cb);
+  machine.appendChild(document.createTextNode("Machine or cable (history only from the same gym)"));
+  box.appendChild(machine);
+  return box;
+}
+
+function renderPlanEditor() {
+  planEditTabs.innerHTML = "";
+  planDays.forEach((day) => {
+    const tab = el("button", "day-tab" + (day === planEditDay ? " active" : ""), day);
+    tab.type = "button";
+    tab.addEventListener("click", () => {
+      planEditDay = day;
+      planEditOpen = -1;
+      renderPlanEditor();
+    });
+    planEditTabs.appendChild(tab);
+  });
+
+  planEditList.innerHTML = "";
+  const list = planDraft[planEditDay];
+  if (!list.length) planEditList.appendChild(el("p", "menu-empty", "No exercises on this day yet."));
+  list.forEach((ex, i) => {
+    const row = el("div", "plan-edit-row" + (i === planEditOpen ? " open" : ""));
+    const top = el("div", "plan-edit-top");
+    const info = el("button", "plan-edit-info");
+    info.type = "button";
+    info.appendChild(el("span", "plan-edit-name", ex.name || "New exercise"));
+    info.appendChild(el("span", "plan-edit-sub", `${ex.sets} × ${ex.reps || "?"}${ex.machine ? " · machine" : ""}`));
+    info.addEventListener("click", () => {
+      planEditOpen = planEditOpen === i ? -1 : i;
+      renderPlanEditor();
+    });
+    top.appendChild(info);
+    const move = (to) => {
+      const [item] = list.splice(i, 1);
+      list.splice(to, 0, item);
+      planEditOpen = planEditOpen === i ? to : -1;
+      renderPlanEditor();
+    };
+    [
+      ["↑", "Move up", i > 0, () => move(i - 1)],
+      ["↓", "Move down", i < list.length - 1, () => move(i + 1)],
+      ["×", "Remove", true, () => {
+        if (!confirm(`Remove ${ex.name || "this exercise"} from ${planEditDay}? Your logged sets stay in your history.`)) return;
+        list.splice(i, 1);
+        planEditOpen = -1;
+        renderPlanEditor();
+      }],
+    ].forEach(([text, label, enabled, fn]) => {
+      const b = el("button", "plan-edit-btn", text);
+      b.type = "button";
+      b.setAttribute("aria-label", `${label} ${ex.name}`);
+      b.disabled = !enabled;
+      b.addEventListener("click", fn);
+      top.appendChild(b);
+    });
+    row.appendChild(top);
+    if (i === planEditOpen) row.appendChild(planFieldsFor(ex));
+    planEditList.appendChild(row);
+  });
+}
+
+document.getElementById("planAddExBtn").addEventListener("click", () => {
+  planDraft[planEditDay].push({ name: "", sets: 3, reps: "8-12", cue: "" });
+  planEditOpen = planDraft[planEditDay].length - 1;
+  renderPlanEditor();
+  const inputs = planEditList.querySelectorAll(".plan-edit-row.open input");
+  if (inputs[0]) inputs[0].focus();
+});
+
+document.getElementById("planForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const days = {};
+  for (const day of planDays) {
+    days[day] = planDraft[day]
+      .map((ex) => ({
+        name: ex.name.trim(),
+        sets: Math.max(1, Math.round(Number(ex.sets) || 1)),
+        reps: String(ex.reps || "").trim() || "10",
+        cue: (ex.cue || "").trim(),
+        machine: !!ex.machine,
+      }))
+      .filter((ex) => ex.name);
+  }
+  const saveBtn = document.getElementById("planSaveBtn");
+  saveBtn.disabled = true;
+  try {
+    await planDoc().set({ days, updatedAt: Date.now() });
+    applyPlan(days);
+    closePlanSheet();
+    showToast("Plan saved");
+  } catch (err) {
+    alert("Could not save plan: " + err.message);
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+document.getElementById("planResetBtn").addEventListener("click", () => {
+  if (!confirm(`Put ${planEditDay} back to the original plan? (Not saved until you tap Save plan.)`)) return;
+  planDraft[planEditDay] = JSON.parse(JSON.stringify(WORKOUT_PLAN[planEditDay]));
+  planEditOpen = -1;
+  renderPlanEditor();
+});
+document.getElementById("planCloseBtn").addEventListener("click", closePlanSheet);
+planSheet.addEventListener("click", (ev) => {
+  if (ev.target === planSheet) closePlanSheet();
+});
+document.getElementById("menuEditPlanBtn").addEventListener("click", () => {
+  closeMenu();
+  openPlanSheet();
+});
+
 // --- Updates ---
 const updateBar = document.getElementById("updateBar");
 
@@ -2060,6 +2288,10 @@ if (isConfigured) {
       unsubscribeChallenges();
       unsubscribeChallenges = null;
     }
+    if (unsubscribePlan) {
+      unsubscribePlan();
+      unsubscribePlan = null;
+    }
     challenges = [];
 
     if (user) {
@@ -2069,6 +2301,7 @@ if (isConfigured) {
       entries = [];
       subscribeToEntries();
       subscribeToChallenges();
+      subscribeToPlan();
     } else {
       appRoot.hidden = true;
       authOverlay.hidden = false;

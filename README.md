@@ -14,6 +14,10 @@ home — no build step, just a static site backed by a free Firebase project.
 - A **gym picker** beside Today's Plan (with **+ Add new gym…**). Every set is
   saved to the gym you've picked. Machine and cable exercises only use
   history from that gym, so a new gym starts fresh; free weights use every gym
+- **Edit plan** (in the Menu): add, edit, reorder or remove the exercises on
+  each day, with sets, reps, a form cue and a machine/cable tick. Saved to
+  your account so every device uses it; "Reset this day" goes back to the
+  original plan in `plan.js`
 - The right day tab is pre-selected automatically based on what you last
   logged (e.g. logged Push yesterday → Pull is selected today), not a fixed
   weekday schedule — so it still works with rest days or an irregular
