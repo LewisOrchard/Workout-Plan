@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-12.2" />
+<link rel="stylesheet" href="style.css?v=2026-12-12.3" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -239,6 +239,11 @@
       </div>
 
       <section class="menu-section">
+        <div class="menu-section-title">Plan</div>
+        <button type="button" id="menuEditPlanBtn" class="other-exercise-btn">Edit plan: add, reorder or remove exercises</button>
+      </section>
+
+      <section class="menu-section">
         <div class="menu-section-title">Challenges</div>
         <p class="menu-hint">Switch a challenge on to show it at the top of Today's Plan.</p>
         <div id="menuChallengeList" class="menu-list"></div>
@@ -253,6 +258,23 @@
 
       <button type="button" id="signOutBtn" class="icon-btn menu-signout">Sign out</button>
     </div>
+  </div>
+
+  <div id="planSheet" class="sheet-backdrop" hidden>
+    <form id="planForm" class="sheet plan-sheet" novalidate>
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title">Edit plan</div>
+          <div class="sheet-sub">Tap an exercise to change it. Nothing changes until you save.</div>
+        </div>
+        <button type="button" class="sheet-close" id="planCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div class="day-tabs" id="planEditTabs"></div>
+      <div id="planEditList" class="plan-edit-list"></div>
+      <button type="button" id="planAddExBtn" class="other-exercise-btn">+ Add exercise</button>
+      <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
+      <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
+    </form>
   </div>
 
   <div id="challengeSheet" class="sheet-backdrop" hidden>
@@ -298,8 +320,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-12.2"></script>
-  <script src="plan.js?v=2026-12-12.2"></script>
-  <script src="app.js?v=2026-12-12.2"></script>
+  <script src="firebase-config.js?v=2026-12-12.3"></script>
+  <script src="plan.js?v=2026-12-12.3"></script>
+  <script src="app.js?v=2026-12-12.3"></script>
 </body>
 </html>
