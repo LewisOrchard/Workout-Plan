@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-12.3" />
+<link rel="stylesheet" href="style.css?v=2026-12-13.1" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -85,6 +85,8 @@
     </header>
 
     <main>
+    <div id="reviewBanner" class="review-banner" hidden></div>
+
     <section class="card" id="stopwatchSection">
       <h2>Stopwatch</h2>
       <div class="stopwatch">
@@ -251,6 +253,12 @@
       </section>
 
       <section class="menu-section">
+        <div class="menu-section-title">Reviews</div>
+        <p class="menu-hint">Your week and month in review. New ones also pop up at the top of the app when a week or month ends.</p>
+        <div id="menuReviewList" class="review-menu-list"></div>
+      </section>
+
+      <section class="menu-section">
         <div class="menu-section-title">App</div>
         <button type="button" id="reloadAppBtn" class="icon-btn menu-reload">Reload app</button>
         <p class="menu-hint" id="appVersionText"></p>
@@ -315,13 +323,22 @@
     </form>
   </div>
 
+  <div id="reviewSheet" class="review-sheet" role="dialog" aria-label="Review" hidden>
+    <div class="rv-bars" id="reviewBars"></div>
+    <button type="button" class="rv-close" id="reviewCloseBtn" aria-label="Close review">×</button>
+    <button type="button" class="rv-tap rv-tap-l" id="reviewPrev" aria-label="Previous card"></button>
+    <button type="button" class="rv-tap rv-tap-r" id="reviewNext" aria-label="Next card"></button>
+    <div id="reviewCards" class="rv-cards"></div>
+  </div>
+
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-12.3"></script>
-  <script src="plan.js?v=2026-12-12.3"></script>
-  <script src="app.js?v=2026-12-12.3"></script>
+  <script src="firebase-config.js?v=2026-12-13.1"></script>
+  <script src="plan.js?v=2026-12-13.1"></script>
+  <script src="app.js?v=2026-12-13.1"></script>
+  <script src="review.js?v=2026-12-13.1"></script>
 </body>
 </html>

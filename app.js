@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-12.3";
+const APP_VERSION = "2026-12-13.1";
 
 function todayISO() {
   const d = new Date();
@@ -1188,6 +1188,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10", date = 
 
 function renderPlanList() {
   renderChallenges();
+  if (typeof renderReviewBanner === "function") renderReviewBanner();
   planList.innerHTML = "";
   (plan[selectedDay] || []).forEach((planEx) => {
     planList.appendChild(
@@ -1456,6 +1457,7 @@ function renderMenuChallenges() {
 
 function openMenu() {
   renderMenuChallenges();
+  if (typeof renderMenuReviews === "function") renderMenuReviews();
   menuSheet.hidden = false;
   document.body.classList.add("sheet-open");
 }
