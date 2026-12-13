@@ -50,6 +50,14 @@ home — no build step, just a static site backed by a free Firebase project.
   and cable exercises default to comparing within your current gym only
   (different equipment isn't comparable between gyms), while free weights
   default to comparing across every gym. Always overridable by hand.
+- **Week and month in review**: a tap-through story, like Spotify Wrapped,
+  covering your progress on each lift, total weight lifted (shown in
+  elephants), which days you trained and your standout sets. A gold banner
+  appears at the top of the app when one is ready: on Sunday for that week,
+  and on the last day of a month (and the first week of the next) for that
+  month. Open it or tap × to clear it. Menu → Reviews reopens any recent week
+  or month. Built from your own sets in the browser, so nothing extra is
+  stored (`review.js`).
 - Signed-in accounts, synced in real time across every device via Firestore
 - A **Backup** card at the bottom: export your log to a JSON file, import it
   back later, or remove everything that came from a particular import file
