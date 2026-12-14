@@ -297,6 +297,25 @@
       </div>
       <div id="exDupes" class="ex-dupes" hidden></div>
       <input type="search" id="exFilter" class="ex-filter" placeholder="Search exercises" autocomplete="off" />
+      <div class="ex-view">
+        <label class="ex-view-field">
+          <span>Sort</span>
+          <select id="exSort">
+            <option value="az">A to Z</option>
+            <option value="za">Z to A</option>
+            <option value="sets">Most sets</option>
+            <option value="recent">Recently done</option>
+          </select>
+        </label>
+        <label class="ex-view-field">
+          <span>Group by</span>
+          <select id="exGroup">
+            <option value="muscle">Muscle group</option>
+            <option value="day">Plan day</option>
+            <option value="none">No groups</option>
+          </select>
+        </label>
+      </div>
       <div id="exList" class="ex-list"></div>
     </div>
   </div>
