@@ -53,9 +53,13 @@ home — no build step, just a static site backed by a free Firebase project.
 - **Exercises** (Menu → Exercises): every exercise you've logged or planned,
   with set counts. Tick **Free weight** for dumbbells, barbells and bodyweight
   so their history counts at every gym; leave it off for machines and cables.
-  Names that look like the same exercise ("Cable Lateral Raise" and "Cable
-  Lateral Raises") are flagged at the top, and **Merge…** renames every set,
-  plan entry and challenge from one name to another. The ticks are saved at
+  **Suggested duplicates** sit at the top: names with the same words in a
+  different form ("Lat Pulldown" / "Lat Pull Down"), likely typos, and near
+  matches. Tap **Keep** on the name you want and the other one's sets, plan
+  entries and challenge picks move to it, or hide the suggestion with "Not
+  the same". Sort A to Z, Z to A, by most sets or recently done, and group by
+  muscle (guessed from the name, changeable under "Category / merge"), plan
+  day, or not at all. Ticks, categories and hidden suggestions are saved at
   `users/{uid}/plan/equipment` (`exercises.js`).
 - **Week and month in review**: a tap-through story, like Spotify Wrapped,
   covering your progress on each lift, total weight lifted (shown in
