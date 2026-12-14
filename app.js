@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-13.1";
+const APP_VERSION = "2026-12-14.1";
 
 function todayISO() {
   const d = new Date();
@@ -451,8 +451,13 @@ function syncProgressToExercise(name) {
 // equipment, pulley ratios, etc.); free weights are. Looked up from the
 // plan's `machine` flag -- custom exercises outside the plan default to
 // comparable-everywhere ("All gyms"), same as free weights.
+// Set by you on Menu > Exercises; wins over the plan flag and the guess.
+// { "lowercase name": "free" | "machine" }, saved at users/{uid}/plan/equipment.
+let exerciseEquipment = {};
+
 function isMachineExercise(name) {
   const lower = name.toLowerCase();
+  if (exerciseEquipment[lower]) return exerciseEquipment[lower] === "machine";
   for (const day of planDays) {
     const match = (plan[day] || []).find((ex) => ex.name.toLowerCase() === lower);
     if (match) return !!match.machine;
@@ -1189,6 +1194,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10", date = 
 function renderPlanList() {
   renderChallenges();
   if (typeof renderReviewBanner === "function") renderReviewBanner();
+  if (typeof renderExercisesPage === "function") renderExercisesPage();
   planList.innerHTML = "";
   (plan[selectedDay] || []).forEach((planEx) => {
     planList.appendChild(
@@ -1731,6 +1737,24 @@ function challengesCollection() {
 
 let unsubscribeChallenges = null;
 let unsubscribePlan = null;
+let unsubscribeEquipment = null;
+
+function equipmentDoc() {
+  return firebase.firestore().collection("users").doc(currentUser.uid).collection("plan").doc("equipment");
+}
+
+function subscribeToEquipment() {
+  unsubscribeEquipment = equipmentDoc().onSnapshot(
+    (snap) => {
+      exerciseEquipment = (snap.exists && snap.data().exercises) || {};
+      renderPlanList();
+      if (progressSelect.value) renderProgress();
+      renderHistory();
+      if (typeof renderExercisesPage === "function") renderExercisesPage();
+    },
+    (err) => console.error("Failed to sync exercise types:", err)
+  );
+}
 
 function planDoc() {
   return firebase.firestore().collection("users").doc(currentUser.uid).collection("plan").doc("current");
@@ -2004,6 +2028,7 @@ let planEditOpen = -1; // index of the exercise whose fields are open
 
 function openPlanSheet() {
   planDraft = JSON.parse(JSON.stringify(plan));
+  planDays.forEach((d) => (planDraft[d] || []).forEach((ex) => (ex.machine = isMachineExercise(ex.name))));
   planEditDay = selectedDay;
   planEditOpen = -1;
   renderPlanEditor();
@@ -2168,6 +2193,20 @@ document.getElementById("planForm").addEventListener("submit", async (ev) => {
   saveBtn.disabled = true;
   try {
     await planDoc().set({ days, updatedAt: Date.now() });
+    // Keep any choice made on Menu > Exercises in step with the plan's toggle.
+    const equipment = { ...exerciseEquipment };
+    let changed = false;
+    planDays.forEach((d) =>
+      days[d].forEach((ex) => {
+        const key = ex.name.toLowerCase();
+        const want = ex.machine ? "machine" : "free";
+        if (equipment[key] && equipment[key] !== want) {
+          equipment[key] = want;
+          changed = true;
+        }
+      })
+    );
+    if (changed) await equipmentDoc().set({ exercises: equipment, updatedAt: Date.now() });
     applyPlan(days);
     closePlanSheet();
     showToast("Plan saved");
@@ -2294,7 +2333,12 @@ if (isConfigured) {
       unsubscribePlan();
       unsubscribePlan = null;
     }
+    if (unsubscribeEquipment) {
+      unsubscribeEquipment();
+      unsubscribeEquipment = null;
+    }
     challenges = [];
+    exerciseEquipment = {};
 
     if (user) {
       authOverlay.hidden = true;
@@ -2304,6 +2348,7 @@ if (isConfigured) {
       subscribeToEntries();
       subscribeToChallenges();
       subscribeToPlan();
+      subscribeToEquipment();
     } else {
       appRoot.hidden = true;
       authOverlay.hidden = false;

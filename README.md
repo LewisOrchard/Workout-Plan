@@ -50,6 +50,13 @@ home — no build step, just a static site backed by a free Firebase project.
   and cable exercises default to comparing within your current gym only
   (different equipment isn't comparable between gyms), while free weights
   default to comparing across every gym. Always overridable by hand.
+- **Exercises** (Menu → Exercises): every exercise you've logged or planned,
+  with set counts. Tick **Free weight** for dumbbells, barbells and bodyweight
+  so their history counts at every gym; leave it off for machines and cables.
+  Names that look like the same exercise ("Cable Lateral Raise" and "Cable
+  Lateral Raises") are flagged at the top, and **Merge…** renames every set,
+  plan entry and challenge from one name to another. The ticks are saved at
+  `users/{uid}/plan/equipment` (`exercises.js`).
 - **Week and month in review**: a tap-through story, like Spotify Wrapped,
   covering your progress on each lift, total weight lifted (shown in
   elephants), which days you trained and your standout sets. A gold banner

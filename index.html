@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-13.1" />
+<link rel="stylesheet" href="style.css?v=2026-12-14.1" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -243,6 +243,7 @@
       <section class="menu-section">
         <div class="menu-section-title">Plan</div>
         <button type="button" id="menuEditPlanBtn" class="other-exercise-btn">Edit plan: add, reorder or remove exercises</button>
+        <button type="button" id="menuExercisesBtn" class="other-exercise-btn">Exercises: free weight or machine, merge duplicates</button>
       </section>
 
       <section class="menu-section">
@@ -283,6 +284,21 @@
       <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
       <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
     </form>
+  </div>
+
+  <div id="exercisesSheet" class="sheet-backdrop" hidden>
+    <div class="sheet plan-sheet" role="dialog" aria-labelledby="exercisesTitle">
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title" id="exercisesTitle">Exercises</div>
+          <div class="sheet-sub">Tick <b>Free weight</b> for dumbbells, barbells and bodyweight: their history counts at every gym. Leave it off for machines and cables, which only compare at the same gym.</div>
+        </div>
+        <button type="button" class="sheet-close" id="exercisesCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div id="exDupes" class="ex-dupes" hidden></div>
+      <input type="search" id="exFilter" class="ex-filter" placeholder="Search exercises" autocomplete="off" />
+      <div id="exList" class="ex-list"></div>
+    </div>
   </div>
 
   <div id="challengeSheet" class="sheet-backdrop" hidden>
@@ -336,9 +352,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-13.1"></script>
-  <script src="plan.js?v=2026-12-13.1"></script>
-  <script src="app.js?v=2026-12-13.1"></script>
-  <script src="review.js?v=2026-12-13.1"></script>
+  <script src="firebase-config.js?v=2026-12-14.1"></script>
+  <script src="plan.js?v=2026-12-14.1"></script>
+  <script src="app.js?v=2026-12-14.1"></script>
+  <script src="review.js?v=2026-12-14.1"></script>
+  <script src="exercises.js?v=2026-12-14.1"></script>
 </body>
 </html>
