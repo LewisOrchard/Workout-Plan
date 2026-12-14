@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-14.1";
+const APP_VERSION = "2026-12-14.2";
 
 function todayISO() {
   const d = new Date();
@@ -454,6 +454,19 @@ function syncProgressToExercise(name) {
 // Set by you on Menu > Exercises; wins over the plan flag and the guess.
 // { "lowercase name": "free" | "machine" }, saved at users/{uid}/plan/equipment.
 let exerciseEquipment = {};
+// Also on that doc: categories you've picked ({ "lowercase name": "Biceps" })
+// and suggested duplicates you've marked "not the same" (["a|b", ...]).
+let exerciseCategories = {};
+let notDuplicatePairs = [];
+
+function exerciseInfoPayload() {
+  return {
+    exercises: exerciseEquipment,
+    categories: exerciseCategories,
+    notDuplicates: notDuplicatePairs,
+    updatedAt: Date.now(),
+  };
+}
 
 function isMachineExercise(name) {
   const lower = name.toLowerCase();
@@ -1746,7 +1759,10 @@ function equipmentDoc() {
 function subscribeToEquipment() {
   unsubscribeEquipment = equipmentDoc().onSnapshot(
     (snap) => {
-      exerciseEquipment = (snap.exists && snap.data().exercises) || {};
+      const data = (snap.exists && snap.data()) || {};
+      exerciseEquipment = data.exercises || {};
+      exerciseCategories = data.categories || {};
+      notDuplicatePairs = data.notDuplicates || [];
       renderPlanList();
       if (progressSelect.value) renderProgress();
       renderHistory();
@@ -2206,7 +2222,10 @@ document.getElementById("planForm").addEventListener("submit", async (ev) => {
         }
       })
     );
-    if (changed) await equipmentDoc().set({ exercises: equipment, updatedAt: Date.now() });
+    if (changed) {
+      exerciseEquipment = equipment;
+      await equipmentDoc().set(exerciseInfoPayload());
+    }
     applyPlan(days);
     closePlanSheet();
     showToast("Plan saved");
@@ -2339,6 +2358,8 @@ if (isConfigured) {
     }
     challenges = [];
     exerciseEquipment = {};
+    exerciseCategories = {};
+    notDuplicatePairs = [];
 
     if (user) {
       authOverlay.hidden = true;

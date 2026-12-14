@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-14.1" />
+<link rel="stylesheet" href="style.css?v=2026-12-14.2" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -297,6 +297,25 @@
       </div>
       <div id="exDupes" class="ex-dupes" hidden></div>
       <input type="search" id="exFilter" class="ex-filter" placeholder="Search exercises" autocomplete="off" />
+      <div class="ex-view">
+        <label class="ex-view-field">
+          <span>Sort</span>
+          <select id="exSort">
+            <option value="az">A to Z</option>
+            <option value="za">Z to A</option>
+            <option value="sets">Most sets</option>
+            <option value="recent">Recently done</option>
+          </select>
+        </label>
+        <label class="ex-view-field">
+          <span>Group by</span>
+          <select id="exGroup">
+            <option value="muscle">Muscle group</option>
+            <option value="day">Plan day</option>
+            <option value="none">No groups</option>
+          </select>
+        </label>
+      </div>
       <div id="exList" class="ex-list"></div>
     </div>
   </div>
@@ -352,10 +371,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-14.1"></script>
-  <script src="plan.js?v=2026-12-14.1"></script>
-  <script src="app.js?v=2026-12-14.1"></script>
-  <script src="review.js?v=2026-12-14.1"></script>
-  <script src="exercises.js?v=2026-12-14.1"></script>
+  <script src="firebase-config.js?v=2026-12-14.2"></script>
+  <script src="plan.js?v=2026-12-14.2"></script>
+  <script src="app.js?v=2026-12-14.2"></script>
+  <script src="review.js?v=2026-12-14.2"></script>
+  <script src="exercises.js?v=2026-12-14.2"></script>
 </body>
 </html>
