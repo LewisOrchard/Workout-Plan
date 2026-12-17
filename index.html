@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-14.2" />
+<link rel="stylesheet" href="style.css?v=2026-12-17.1" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -240,23 +240,26 @@
         <button type="button" class="sheet-close" id="menuCloseBtn" aria-label="Close">×</button>
       </div>
 
-      <section class="menu-section">
-        <div class="menu-section-title">Plan</div>
-        <button type="button" id="menuEditPlanBtn" class="other-exercise-btn">Edit plan: add, reorder or remove exercises</button>
-        <button type="button" id="menuExercisesBtn" class="other-exercise-btn">Exercises: free weight or machine, merge duplicates</button>
-      </section>
+      <nav class="menu-nav" aria-label="Pages">
+        <button type="button" id="menuEditPlanBtn" class="menu-nav-btn">
+          <span class="menu-nav-text"><span class="menu-nav-name">Plan</span><span class="menu-nav-sub">Switch plans, make a new one, or edit yours</span></span>
+          <span class="menu-nav-arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" id="menuExercisesBtn" class="menu-nav-btn">
+          <span class="menu-nav-text"><span class="menu-nav-name">Exercises</span><span class="menu-nav-sub">Full list by body part, free weight ticks, duplicates</span></span>
+          <span class="menu-nav-arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" id="menuReviewsBtn" class="menu-nav-btn">
+          <span class="menu-nav-text"><span class="menu-nav-name">Reviews</span><span class="menu-nav-sub">Your week and month in review</span></span>
+          <span class="menu-nav-arrow" aria-hidden="true">›</span>
+        </button>
+      </nav>
 
       <section class="menu-section">
         <div class="menu-section-title">Challenges</div>
         <p class="menu-hint">Switch a challenge on to show it at the top of Today's Plan.</p>
         <div id="menuChallengeList" class="menu-list"></div>
         <button type="button" id="menuNewChallengeBtn" class="other-exercise-btn">+ New challenge</button>
-      </section>
-
-      <section class="menu-section">
-        <div class="menu-section-title">Reviews</div>
-        <p class="menu-hint">Your week and month in review. New ones also pop up at the top of the app when a week or month ends.</p>
-        <div id="menuReviewList" class="review-menu-list"></div>
       </section>
 
       <section class="menu-section">
@@ -269,20 +272,48 @@
     </div>
   </div>
 
+  <div id="reviewsListSheet" class="sheet-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="reviewsListTitle">
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title" id="reviewsListTitle">Reviews</div>
+          <div class="sheet-sub">Tap one to watch it. New ones also appear at the top of the app when a week or month ends.</div>
+        </div>
+        <button type="button" class="sheet-close" id="reviewsListCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div id="menuReviewList" class="review-menu-list"></div>
+    </div>
+  </div>
+
   <div id="planSheet" class="sheet-backdrop" hidden>
     <form id="planForm" class="sheet plan-sheet" novalidate>
       <div class="sheet-head">
         <div>
-          <div class="sheet-title">Edit plan</div>
-          <div class="sheet-sub">Tap an exercise to change it. Nothing changes until you save.</div>
+          <div class="sheet-title">Plan</div>
+          <div class="sheet-sub">Tap Use to switch plans. Tap a plan's name to edit it.</div>
         </div>
         <button type="button" class="sheet-close" id="planCloseBtn" aria-label="Close">×</button>
       </div>
-      <div class="day-tabs" id="planEditTabs"></div>
-      <div id="planEditList" class="plan-edit-list"></div>
-      <button type="button" id="planAddExBtn" class="other-exercise-btn">+ Add exercise</button>
-      <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
-      <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
+
+      <div id="planPlans" class="plan-picks"></div>
+      <div class="plan-new-row">
+        <button type="button" id="planNewBtn" class="other-exercise-btn">+ New plan</button>
+        <button type="button" id="planCopyBtn" class="other-exercise-btn">Copy this plan</button>
+      </div>
+
+      <div class="plan-editing">
+        <label class="field">
+          <span class="plan-edit-label" id="planEditingLabel">Editing</span>
+          <input id="planName" placeholder="Plan name, e.g. Upper / Lower" autocomplete="off" />
+        </label>
+        <div class="day-tabs" id="planEditTabs"></div>
+        <div class="plan-day-actions" id="planDayActions"></div>
+        <div id="planEditList" class="plan-edit-list"></div>
+        <button type="button" id="planAddExBtn" class="other-exercise-btn">+ Add exercise</button>
+        <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
+        <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
+        <button type="button" class="delete-set-btn" id="planDeleteBtn" hidden>Delete this plan</button>
+      </div>
     </form>
   </div>
 
@@ -308,9 +339,24 @@
           </select>
         </label>
         <label class="ex-view-field">
+          <span>Body part</span>
+          <select id="exPart">
+            <option value="">All</option>
+            <option>Chest</option>
+            <option>Back</option>
+            <option>Shoulders</option>
+            <option>Biceps</option>
+            <option>Triceps</option>
+            <option>Forearms</option>
+            <option>Legs</option>
+            <option>Core</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label class="ex-view-field">
           <span>Group by</span>
           <select id="exGroup">
-            <option value="muscle">Muscle group</option>
+            <option value="muscle">Body part</option>
             <option value="day">Plan day</option>
             <option value="none">No groups</option>
           </select>
@@ -371,10 +417,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-14.2"></script>
-  <script src="plan.js?v=2026-12-14.2"></script>
-  <script src="app.js?v=2026-12-14.2"></script>
-  <script src="review.js?v=2026-12-14.2"></script>
-  <script src="exercises.js?v=2026-12-14.2"></script>
+  <script src="firebase-config.js?v=2026-12-17.1"></script>
+  <script src="plan.js?v=2026-12-17.1"></script>
+  <script src="app.js?v=2026-12-17.1"></script>
+  <script src="review.js?v=2026-12-17.1"></script>
+  <script src="exercises.js?v=2026-12-17.1"></script>
 </body>
 </html>

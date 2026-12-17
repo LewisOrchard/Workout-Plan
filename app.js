@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-14.2";
+const APP_VERSION = "2026-12-17.1";
 
 function todayISO() {
   const d = new Date();
@@ -14,11 +14,15 @@ function todayISO() {
 // The suggestion is remembered per-date, so switching tabs manually during
 // the day sticks until the next calendar day recomputes it.
 const PLAN_DAY_KEY = "workout-log-selected-day";
-const planDays = Object.keys(WORKOUT_PLAN);
-
-// The plan starts as WORKOUT_PLAN (plan.js); once you edit it in the app,
-// your version is saved at users/{uid}/plan/current and used everywhere.
+// You can keep several plans and switch between them (Menu -> Plan). The
+// first one starts as WORKOUT_PLAN (plan.js) and is saved at
+// users/{uid}/plan/current once edited; others are users/{uid}/plan/p…,
+// and users/{uid}/plan/settings remembers which one is in use.
+// `plan` and `planDays` always describe the plan in use.
+let planDays = Object.keys(WORKOUT_PLAN);
 let plan = JSON.parse(JSON.stringify(WORKOUT_PLAN));
+let plans = [];
+let activePlanId = "current";
 
 function buildDayIndex() {
   const index = new Map();
@@ -471,11 +475,15 @@ function exerciseInfoPayload() {
 function isMachineExercise(name) {
   const lower = name.toLowerCase();
   if (exerciseEquipment[lower]) return exerciseEquipment[lower] === "machine";
-  for (const day of planDays) {
-    const match = (plan[day] || []).find((ex) => ex.name.toLowerCase() === lower);
-    if (match) return !!match.machine;
+  // Plans made before the Exercises page carry a machine flag; use it if any plan has one.
+  const all = plans.length ? plans : [{ dayOrder: planDays, days: plan }];
+  for (const p of all) {
+    for (const day of p.dayOrder) {
+      const match = (p.days[day] || []).find((ex) => ex.name.toLowerCase() === lower);
+      if (match && typeof match.machine === "boolean") return match.machine;
+    }
   }
-  // Not in the plan (e.g. added for a challenge): guess from the name.
+  // Otherwise guess from the name.
   return /cable|machine|rope|push ?down|pull[ -]?down|smith|pec deck|leg press/i.test(name);
 }
 
@@ -1772,22 +1780,87 @@ function subscribeToEquipment() {
   );
 }
 
-function planDoc() {
-  return firebase.firestore().collection("users").doc(currentUser.uid).collection("plan").doc("current");
+function planCollection() {
+  return firebase.firestore().collection("users").doc(currentUser.uid).collection("plan");
 }
 
-function applyPlan(days) {
-  const next = JSON.parse(JSON.stringify(WORKOUT_PLAN));
-  if (days) planDays.forEach((d) => Array.isArray(days[d]) && (next[d] = days[d]));
-  plan = next;
+function planDocFor(id) {
+  return planCollection().doc(id);
+}
+
+const ORIGINAL_PLAN_NAME = "Push / Pull / Legs";
+
+// The original plan, from plan.js plus any edits saved at plan/current.
+function originalPlan(data) {
+  const days = JSON.parse(JSON.stringify(WORKOUT_PLAN));
+  let dayOrder = Object.keys(WORKOUT_PLAN);
+  if (data && data.days) {
+    if (Array.isArray(data.dayOrder)) {
+      dayOrder = data.dayOrder.slice();
+      Object.keys(days).forEach((d) => !dayOrder.includes(d) && delete days[d]);
+    }
+    dayOrder.forEach((d) => (days[d] = Array.isArray(data.days[d]) ? data.days[d] : days[d] || []));
+  }
+  return { id: "current", name: (data && data.name) || ORIGINAL_PLAN_NAME, dayOrder, days };
+}
+
+function activePlan() {
+  return plans.find((p) => p.id === activePlanId) || plans[0] || originalPlan(null);
+}
+
+function applyActivePlan() {
+  const p = activePlan();
+  plan = JSON.parse(JSON.stringify(p.days));
+  planDays = p.dayOrder.slice();
   EXERCISE_DAY_INDEX = buildDayIndex();
+  if (!planDays.includes(selectedDay)) {
+    const stored = loadDayChoice();
+    selectedDay =
+      stored && stored.date === todayISO() && planDays.includes(stored.day) ? stored.day : planDays[0] || "";
+  }
+  renderDayTabs();
   renderPlanList();
   if (progressSelect.value) renderProgress();
 }
 
+async function setActivePlan(id) {
+  activePlanId = id;
+  applyActivePlan();
+  if (!planSheet.hidden && planDraft) renderPlanPage();
+  showToast(`Now using ${activePlan().name}`);
+  try {
+    await planDocFor("settings").set({ activePlanId: id, updatedAt: Date.now() });
+  } catch (err) {
+    alert("Could not save which plan is in use: " + err.message);
+  }
+}
+
 function subscribeToPlan() {
-  unsubscribePlan = planDoc().onSnapshot(
-    (snap) => applyPlan(snap.exists ? snap.data().days : null),
+  unsubscribePlan = planCollection().onSnapshot(
+    (snapshot) => {
+      let current = null;
+      const others = [];
+      let settings = {};
+      snapshot.docs.forEach((doc) => {
+        const data = doc.data();
+        if (doc.id === "current") current = data;
+        else if (doc.id === "settings") settings = data;
+        else if (doc.id !== "equipment" && data && data.days) {
+          others.push({
+            id: doc.id,
+            name: data.name || "Plan",
+            dayOrder: Array.isArray(data.dayOrder) ? data.dayOrder : Object.keys(data.days),
+            days: data.days,
+            createdAt: data.createdAt || 0,
+          });
+        }
+      });
+      others.sort((a, b) => a.id.localeCompare(b.id));
+      plans = [originalPlan(current), ...others];
+      activePlanId = plans.some((p) => p.id === settings.activePlanId) ? settings.activePlanId : "current";
+      applyActivePlan();
+      if (!planSheet.hidden && planDraft) renderPlanPicker();
+    },
     (err) => console.error("Failed to sync plan:", err)
   );
 }
@@ -2036,27 +2109,219 @@ document.getElementById("removeImportInput").addEventListener("change", async (e
   }
 });
 
-// --- Plan editor (Menu -> Edit plan) ---
-// Works on a draft copy; nothing changes until you tap Save plan.
-let planDraft = null;
-let planEditDay = planDays[0];
+// --- Plan page (Menu -> Plan) ---
+// Lists your plans (tap Use to switch) above an editor for one of them.
+// Edits work on a draft copy; nothing changes until you tap Save plan.
+let planDraft = null; // { id, name, dayOrder, days }, id null for a new plan
+let planDraftSaved = ""; // JSON of the draft as last saved, to spot unsaved edits
+let planEditDay = null;
 let planEditOpen = -1; // index of the exercise whose fields are open
 
-function openPlanSheet() {
-  planDraft = JSON.parse(JSON.stringify(plan));
-  planDays.forEach((d) => (planDraft[d] || []).forEach((ex) => (ex.machine = isMachineExercise(ex.name))));
-  planEditDay = selectedDay;
+const planListEl = document.getElementById("planPlans");
+const planNameInput = document.getElementById("planName");
+const planDayActions = document.getElementById("planDayActions");
+
+function draftFrom(p) {
+  return JSON.parse(JSON.stringify({ id: p.id, name: p.name, dayOrder: p.dayOrder, days: p.days }));
+}
+
+function planDraftDirty() {
+  return planDraft && JSON.stringify(planDraft) !== planDraftSaved;
+}
+
+function startEditing(draft) {
+  planDraft = draft;
+  planDraftSaved = draft.id ? JSON.stringify(draft) : "";
+  planEditDay = draft.dayOrder.includes(selectedDay) ? selectedDay : draft.dayOrder[0] || null;
   planEditOpen = -1;
-  renderPlanEditor();
+  renderPlanPage();
+}
+
+function leaveDraftOk() {
+  return !planDraftDirty() || confirm("You have unsaved changes to this plan. Discard them?");
+}
+
+function openPlanSheet() {
+  startEditing(draftFrom(activePlan()));
   planSheet.hidden = false;
   document.body.classList.add("sheet-open");
 }
 
 function closePlanSheet() {
+  if (!leaveDraftOk()) return;
   planSheet.hidden = true;
   document.body.classList.remove("sheet-open");
   planDraft = null;
 }
+
+function renderPlanPicker() {
+  planListEl.innerHTML = "";
+  plans.forEach((p) => {
+    const editing = planDraft && planDraft.id === p.id;
+    const row = el("div", "plan-pick" + (editing ? " editing" : ""));
+    const info = el("button", "plan-pick-info");
+    info.type = "button";
+    info.appendChild(el("span", "plan-pick-name", p.name));
+    info.appendChild(el("span", "plan-pick-days", p.dayOrder.join(" · ") || "No days yet"));
+    info.addEventListener("click", () => {
+      if (editing || !leaveDraftOk()) return;
+      startEditing(draftFrom(p));
+    });
+    row.appendChild(info);
+    if (p.id === activePlanId) {
+      row.appendChild(el("span", "plan-pick-badge", "In use"));
+    } else {
+      const use = el("button", "icon-btn plan-pick-use", "Use");
+      use.type = "button";
+      use.addEventListener("click", () => setActivePlan(p.id));
+      row.appendChild(use);
+    }
+    planListEl.appendChild(row);
+  });
+  if (planDraft && !planDraft.id) {
+    const row = el("div", "plan-pick editing");
+    const info = el("div", "plan-pick-info");
+    info.appendChild(el("span", "plan-pick-name", planDraft.name || "New plan"));
+    info.appendChild(el("span", "plan-pick-days", "Not saved yet"));
+    row.appendChild(info);
+    planListEl.appendChild(row);
+  }
+}
+
+function renderPlanPage() {
+  renderPlanPicker();
+  planNameInput.value = planDraft.name;
+  document.getElementById("planEditingLabel").textContent = planDraft.id ? "Editing" : "New plan";
+  const isCurrentOriginal = planDraft.id === "current";
+  document.getElementById("planDeleteBtn").hidden = !planDraft.id || isCurrentOriginal || planDraft.id === activePlanId;
+  document.getElementById("planResetBtn").hidden = !(isCurrentOriginal && planEditDay && WORKOUT_PLAN[planEditDay]);
+  document.getElementById("planSaveBtn").textContent = planDraft.id ? "Save plan" : "Save new plan";
+
+  planEditTabs.innerHTML = "";
+  planDraft.dayOrder.forEach((day) => {
+    const tab = el("button", "day-tab" + (day === planEditDay ? " active" : ""), day);
+    tab.type = "button";
+    tab.addEventListener("click", () => {
+      planEditDay = day;
+      planEditOpen = -1;
+      renderPlanPage();
+    });
+    planEditTabs.appendChild(tab);
+  });
+  const addDay = el("button", "day-tab day-tab-add", "+ Day");
+  addDay.type = "button";
+  addDay.addEventListener("click", addPlanDay);
+  planEditTabs.appendChild(addDay);
+
+  planDayActions.innerHTML = "";
+  planDayActions.hidden = !planEditDay;
+  if (planEditDay) {
+    const rename = el("button", "link-btn", `Rename ${planEditDay}`);
+    rename.type = "button";
+    rename.addEventListener("click", renamePlanDay);
+    const remove = el("button", "link-btn danger-link", `Remove ${planEditDay}`);
+    remove.type = "button";
+    remove.addEventListener("click", removePlanDay);
+    planDayActions.append(rename, remove);
+  }
+  document.getElementById("planAddExBtn").hidden = !planEditDay;
+
+  planEditList.innerHTML = "";
+  if (!planEditDay) {
+    planEditList.appendChild(el("p", "menu-empty", "Add a day to start, e.g. Upper, Lower or Full body."));
+    return;
+  }
+  const list = planDraft.days[planEditDay];
+  if (!list.length) planEditList.appendChild(el("p", "menu-empty", "No exercises on this day yet."));
+  list.forEach((ex, i) => {
+    const row = el("div", "plan-edit-row" + (i === planEditOpen ? " open" : ""));
+    const top = el("div", "plan-edit-top");
+    const info = el("button", "plan-edit-info");
+    info.type = "button";
+    info.appendChild(el("span", "plan-edit-name", ex.name || "New exercise"));
+    info.appendChild(el("span", "plan-edit-sub", `${ex.sets} × ${ex.reps || "?"}`));
+    info.addEventListener("click", () => {
+      planEditOpen = planEditOpen === i ? -1 : i;
+      renderPlanPage();
+    });
+    top.appendChild(info);
+    const move = (to) => {
+      const [item] = list.splice(i, 1);
+      list.splice(to, 0, item);
+      planEditOpen = planEditOpen === i ? to : -1;
+      renderPlanPage();
+    };
+    [
+      ["↑", "Move up", i > 0, () => move(i - 1)],
+      ["↓", "Move down", i < list.length - 1, () => move(i + 1)],
+      ["×", "Remove", true, () => {
+        if (!confirm(`Remove ${ex.name || "this exercise"} from ${planEditDay}? Your logged sets stay in your history.`)) return;
+        list.splice(i, 1);
+        planEditOpen = -1;
+        renderPlanPage();
+      }],
+    ].forEach(([text, label, enabled, fn]) => {
+      const b = el("button", "plan-edit-btn", text);
+      b.type = "button";
+      b.setAttribute("aria-label", `${label} ${ex.name}`);
+      b.disabled = !enabled;
+      b.addEventListener("click", fn);
+      top.appendChild(b);
+    });
+    row.appendChild(top);
+    if (i === planEditOpen) row.appendChild(planFieldsFor(ex));
+    planEditList.appendChild(row);
+  });
+}
+
+function askDayName(message, current) {
+  const raw = prompt(message, current || "");
+  if (raw == null) return null;
+  const name = raw.trim();
+  if (!name) return null;
+  const clash = planDraft.dayOrder.find((d) => d.toLowerCase() === name.toLowerCase() && d !== current);
+  if (clash) {
+    alert(`This plan already has a day called ${clash}.`);
+    return null;
+  }
+  return name;
+}
+
+function addPlanDay() {
+  const name = askDayName("Name the new day (e.g. Upper, Lower, Full body)", "");
+  if (!name) return;
+  planDraft.dayOrder.push(name);
+  planDraft.days[name] = [];
+  planEditDay = name;
+  planEditOpen = -1;
+  renderPlanPage();
+}
+
+function renamePlanDay() {
+  const old = planEditDay;
+  const name = askDayName(`Rename ${old} to`, old);
+  if (!name || name === old) return;
+  planDraft.dayOrder[planDraft.dayOrder.indexOf(old)] = name;
+  planDraft.days[name] = planDraft.days[old];
+  delete planDraft.days[old];
+  planEditDay = name;
+  renderPlanPage();
+}
+
+function removePlanDay() {
+  const day = planEditDay;
+  if (!confirm(`Remove ${day} and its ${planDraft.days[day].length} exercises from this plan? Your logged sets stay in your history.`)) return;
+  planDraft.dayOrder = planDraft.dayOrder.filter((d) => d !== day);
+  delete planDraft.days[day];
+  planEditDay = planDraft.dayOrder[0] || null;
+  planEditOpen = -1;
+  renderPlanPage();
+}
+
+planNameInput.addEventListener("input", () => {
+  planDraft.name = planNameInput.value;
+  renderPlanPicker();
+});
 
 function planFieldsFor(ex) {
   const box = el("div", "plan-edit-fields");
@@ -2077,12 +2342,6 @@ function planFieldsFor(ex) {
     const exact = uniqueExerciseNames().find((n) => n.toLowerCase() === name.value.trim().toLowerCase());
     ex.name = exact || name.value.trim();
     name.value = ex.name;
-    if (exact && name.dataset.auto !== "done") {
-      // Picking a logged machine/cable exercise sets the toggle for you.
-      ex.machine = isMachineExercise(exact);
-      name.dataset.auto = "done";
-      renderPlanEditor();
-    }
   });
   box.appendChild(field("Exercise", name));
 
@@ -2112,123 +2371,75 @@ function planFieldsFor(ex) {
     ex.cue = cue.value;
   });
   box.appendChild(field("Cue", cue));
-
-  const machine = el("label", "checkbox-field");
-  const cb = el("input");
-  cb.type = "checkbox";
-  cb.checked = !!ex.machine;
-  cb.addEventListener("change", () => {
-    ex.machine = cb.checked;
-  });
-  machine.appendChild(cb);
-  machine.appendChild(document.createTextNode("Machine or cable (history only from the same gym)"));
-  box.appendChild(machine);
+  box.appendChild(el("p", "plan-edit-hint", "Free weight or machine is set on Menu → Exercises."));
   return box;
 }
 
-function renderPlanEditor() {
-  planEditTabs.innerHTML = "";
-  planDays.forEach((day) => {
-    const tab = el("button", "day-tab" + (day === planEditDay ? " active" : ""), day);
-    tab.type = "button";
-    tab.addEventListener("click", () => {
-      planEditDay = day;
-      planEditOpen = -1;
-      renderPlanEditor();
-    });
-    planEditTabs.appendChild(tab);
-  });
-
-  planEditList.innerHTML = "";
-  const list = planDraft[planEditDay];
-  if (!list.length) planEditList.appendChild(el("p", "menu-empty", "No exercises on this day yet."));
-  list.forEach((ex, i) => {
-    const row = el("div", "plan-edit-row" + (i === planEditOpen ? " open" : ""));
-    const top = el("div", "plan-edit-top");
-    const info = el("button", "plan-edit-info");
-    info.type = "button";
-    info.appendChild(el("span", "plan-edit-name", ex.name || "New exercise"));
-    info.appendChild(el("span", "plan-edit-sub", `${ex.sets} × ${ex.reps || "?"}${ex.machine ? " · machine" : ""}`));
-    info.addEventListener("click", () => {
-      planEditOpen = planEditOpen === i ? -1 : i;
-      renderPlanEditor();
-    });
-    top.appendChild(info);
-    const move = (to) => {
-      const [item] = list.splice(i, 1);
-      list.splice(to, 0, item);
-      planEditOpen = planEditOpen === i ? to : -1;
-      renderPlanEditor();
-    };
-    [
-      ["↑", "Move up", i > 0, () => move(i - 1)],
-      ["↓", "Move down", i < list.length - 1, () => move(i + 1)],
-      ["×", "Remove", true, () => {
-        if (!confirm(`Remove ${ex.name || "this exercise"} from ${planEditDay}? Your logged sets stay in your history.`)) return;
-        list.splice(i, 1);
-        planEditOpen = -1;
-        renderPlanEditor();
-      }],
-    ].forEach(([text, label, enabled, fn]) => {
-      const b = el("button", "plan-edit-btn", text);
-      b.type = "button";
-      b.setAttribute("aria-label", `${label} ${ex.name}`);
-      b.disabled = !enabled;
-      b.addEventListener("click", fn);
-      top.appendChild(b);
-    });
-    row.appendChild(top);
-    if (i === planEditOpen) row.appendChild(planFieldsFor(ex));
-    planEditList.appendChild(row);
-  });
-}
-
 document.getElementById("planAddExBtn").addEventListener("click", () => {
-  planDraft[planEditDay].push({ name: "", sets: 3, reps: "8-12", cue: "" });
-  planEditOpen = planDraft[planEditDay].length - 1;
-  renderPlanEditor();
+  planDraft.days[planEditDay].push({ name: "", sets: 3, reps: "8-12", cue: "" });
+  planEditOpen = planDraft.days[planEditDay].length - 1;
+  renderPlanPage();
   const inputs = planEditList.querySelectorAll(".plan-edit-row.open input");
   if (inputs[0]) inputs[0].focus();
 });
 
+document.getElementById("planNewBtn").addEventListener("click", () => {
+  if (!leaveDraftOk()) return;
+  startEditing({ id: null, name: "", dayOrder: [], days: {} });
+  planNameInput.focus();
+});
+
+document.getElementById("planCopyBtn").addEventListener("click", () => {
+  if (!leaveDraftOk()) return;
+  const source = plans.find((p) => p.id === planDraft.id) || activePlan();
+  const copy = draftFrom(source);
+  copy.id = null;
+  copy.name = `${source.name} (copy)`;
+  startEditing(copy);
+});
+
 document.getElementById("planForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const days = {};
-  for (const day of planDays) {
-    days[day] = planDraft[day]
-      .map((ex) => ({
-        name: ex.name.trim(),
-        sets: Math.max(1, Math.round(Number(ex.sets) || 1)),
-        reps: String(ex.reps || "").trim() || "10",
-        cue: (ex.cue || "").trim(),
-        machine: !!ex.machine,
-      }))
-      .filter((ex) => ex.name);
+  const name = planDraft.name.trim();
+  if (!name) {
+    alert("Give the plan a name first.");
+    planNameInput.focus();
+    return;
   }
+  if (!planDraft.dayOrder.length) {
+    alert("Add at least one day to the plan.");
+    return;
+  }
+  const days = {};
+  planDraft.dayOrder.forEach((day) => {
+    days[day] = planDraft.days[day]
+      .map((ex) => {
+        const clean = {
+          name: ex.name.trim(),
+          sets: Math.max(1, Math.round(Number(ex.sets) || 1)),
+          reps: String(ex.reps || "").trim() || "10",
+          cue: (ex.cue || "").trim(),
+        };
+        // Older plans carry a machine flag; keep it so nothing changes.
+        if (typeof ex.machine === "boolean") clean.machine = ex.machine;
+        return clean;
+      })
+      .filter((ex) => ex.name);
+  });
+  const isNew = !planDraft.id;
+  const id = planDraft.id || "p" + Date.now().toString(36);
   const saveBtn = document.getElementById("planSaveBtn");
   saveBtn.disabled = true;
   try {
-    await planDoc().set({ days, updatedAt: Date.now() });
-    // Keep any choice made on Menu > Exercises in step with the plan's toggle.
-    const equipment = { ...exerciseEquipment };
-    let changed = false;
-    planDays.forEach((d) =>
-      days[d].forEach((ex) => {
-        const key = ex.name.toLowerCase();
-        const want = ex.machine ? "machine" : "free";
-        if (equipment[key] && equipment[key] !== want) {
-          equipment[key] = want;
-          changed = true;
-        }
-      })
-    );
-    if (changed) {
-      exerciseEquipment = equipment;
-      await equipmentDoc().set(exerciseInfoPayload());
+    await planDocFor(id).set({ name, dayOrder: planDraft.dayOrder.slice(), days, updatedAt: Date.now() });
+    planDraft = { id, name, dayOrder: planDraft.dayOrder.slice(), days };
+    planDraftSaved = JSON.stringify(planDraft);
+    if (isNew && confirm(`Start using ${name} now? You can switch back any time on this page.`)) {
+      await setActivePlan(id);
+    } else {
+      showToast(`${name} saved`);
     }
-    applyPlan(days);
-    closePlanSheet();
-    showToast("Plan saved");
+    renderPlanPage();
   } catch (err) {
     alert("Could not save plan: " + err.message);
   } finally {
@@ -2236,11 +2447,26 @@ document.getElementById("planForm").addEventListener("submit", async (ev) => {
   }
 });
 
+document.getElementById("planDeleteBtn").addEventListener("click", async () => {
+  const p = planDraft;
+  if (!p.id || p.id === activePlanId || p.id === "current") return;
+  if (!confirm(`Delete the plan ${p.name}? Your logged sets stay in your history.`)) return;
+  try {
+    await planDocFor(p.id).delete();
+    plans = plans.filter((x) => x.id !== p.id);
+    planDraftSaved = "";
+    startEditing(draftFrom(activePlan()));
+    showToast(`Deleted ${p.name}`);
+  } catch (err) {
+    alert("Could not delete plan: " + err.message);
+  }
+});
+
 document.getElementById("planResetBtn").addEventListener("click", () => {
   if (!confirm(`Put ${planEditDay} back to the original plan? (Not saved until you tap Save plan.)`)) return;
-  planDraft[planEditDay] = JSON.parse(JSON.stringify(WORKOUT_PLAN[planEditDay]));
+  planDraft.days[planEditDay] = JSON.parse(JSON.stringify(WORKOUT_PLAN[planEditDay]));
   planEditOpen = -1;
-  renderPlanEditor();
+  renderPlanPage();
 });
 document.getElementById("planCloseBtn").addEventListener("click", closePlanSheet);
 planSheet.addEventListener("click", (ev) => {
