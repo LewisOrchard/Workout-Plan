@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-14.2";
+const APP_VERSION = "2026-12-17.1";
 
 function todayISO() {
   const d = new Date();

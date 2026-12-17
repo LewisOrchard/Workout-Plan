@@ -13,6 +13,7 @@ const exDupes = document.getElementById("exDupes");
 const exFilter = document.getElementById("exFilter");
 const exSort = document.getElementById("exSort");
 const exGroup = document.getElementById("exGroup");
+const exPart = document.getElementById("exPart");
 const EX_VIEW_KEY = "workout-log-exercise-view";
 const CATEGORIES = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Forearms", "Legs", "Core", "Other"];
 let exEditOpen = null; // name whose options panel is open
@@ -378,7 +379,10 @@ function renderExercisesPage() {
   renderSuggestions(all);
 
   const q = exFilter.value.trim().toLowerCase();
-  const shown = sortExercises(all.filter((x) => !q || x.name.toLowerCase().includes(q)));
+  const part = exPart.value;
+  const shown = sortExercises(
+    all.filter((x) => (!q || x.name.toLowerCase().includes(q)) && (!part || categoryOf(x.name) === part))
+  );
   exList.innerHTML = "";
   exList.appendChild(el("div", "ex-count", `${shown.length} exercise${shown.length === 1 ? "" : "s"}`));
 
@@ -404,6 +408,7 @@ function openExercisesPage() {
   exEditOpen = null;
   exShowAllDupes = false;
   exFilter.value = "";
+  exPart.value = "";
   exercisesSheet.hidden = false;
   document.body.classList.add("sheet-open");
   renderExercisesPage();
@@ -423,6 +428,7 @@ exercisesSheet.addEventListener("click", (ev) => {
   if (ev.target === exercisesSheet) closeExercisesPage();
 });
 exFilter.addEventListener("input", renderExercisesPage);
+exPart.addEventListener("change", renderExercisesPage);
 [exSort, exGroup].forEach((s) =>
   s.addEventListener("change", () => {
     writeStorage(EX_VIEW_KEY, { sort: exSort.value, group: exGroup.value });

@@ -403,11 +403,33 @@ function renderMenuReviews() {
     b.appendChild(el("span", "review-menu-kind", p.mode === "week" ? "Week" : "Month"));
     b.appendChild(el("span", "review-menu-label", periodLabel(p) + (inProgress ? " (so far)" : "")));
     b.addEventListener("click", () => {
-      closeMenu();
+      closeReviewsList();
       openReview(p);
     });
     menuReviewList.appendChild(b);
   });
 }
+
+const reviewsListSheet = document.getElementById("reviewsListSheet");
+
+function openReviewsList() {
+  renderMenuReviews();
+  reviewsListSheet.hidden = false;
+  document.body.classList.add("sheet-open");
+}
+
+function closeReviewsList() {
+  reviewsListSheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+}
+
+document.getElementById("menuReviewsBtn").addEventListener("click", () => {
+  closeMenu();
+  openReviewsList();
+});
+document.getElementById("reviewsListCloseBtn").addEventListener("click", closeReviewsList);
+reviewsListSheet.addEventListener("click", (ev) => {
+  if (ev.target === reviewsListSheet) closeReviewsList();
+});
 
 renderReviewBanner();
