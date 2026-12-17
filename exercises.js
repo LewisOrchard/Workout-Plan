@@ -4,7 +4,7 @@
 // gyms, machines only within one gym), a category, and a merge.
 // Uses globals from app.js: entries, plan, planDays, challenges,
 // exerciseEquipment, exerciseCategories, notDuplicatePairs, exerciseInfoPayload,
-// isMachineExercise, entriesCollection, planDoc, challengesCollection,
+// isMachineExercise, entriesCollection, plans, planDocFor, challengesCollection,
 // equipmentDoc, el, showToast, closeMenu, formatShortDate, readStorage, writeStorage.
 
 const exercisesSheet = document.getElementById("exercisesSheet");
@@ -42,6 +42,8 @@ function exerciseSummary() {
       if (!x.days.includes(d)) x.days.push(d);
     })
   );
+  // Exercises only in your other plans are listed too.
+  plans.forEach((p) => p.dayOrder.forEach((d) => (p.days[d] || []).forEach((ex) => get(ex.name))));
   return [...byName.values()];
 }
 
@@ -187,17 +189,19 @@ async function mergeExercise(from, to) {
       await batch.commit();
     }
 
-    let planChanged = false;
-    const days = {};
-    planDays.forEach((d) => {
-      const list = plan[d] || [];
-      const hasTo = list.some((ex) => ex.name === to);
-      days[d] = list
-        .filter((ex) => !(ex.name === from && hasTo))
-        .map((ex) => (ex.name === from ? { ...ex, name: to } : ex));
-      if (list.some((ex) => ex.name === from)) planChanged = true;
-    });
-    if (planChanged) await planDoc().set({ days, updatedAt: Date.now() });
+    for (const p of plans) {
+      let planChanged = false;
+      const days = {};
+      p.dayOrder.forEach((d) => {
+        const list = p.days[d] || [];
+        const hasTo = list.some((ex) => ex.name === to);
+        days[d] = list
+          .filter((ex) => !(ex.name === from && hasTo))
+          .map((ex) => (ex.name === from ? { ...ex, name: to } : ex));
+        if (list.some((ex) => ex.name === from)) planChanged = true;
+      });
+      if (planChanged) await planDocFor(p.id).set({ name: p.name, dayOrder: p.dayOrder, days, updatedAt: Date.now() });
+    }
 
     for (const c of challenges) {
       let changed = false;

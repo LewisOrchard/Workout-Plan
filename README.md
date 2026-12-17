@@ -14,10 +14,15 @@ home — no build step, just a static site backed by a free Firebase project.
 - A **gym picker** beside Today's Plan (with **+ Add new gym…**). Every set is
   saved to the gym you've picked. Machine and cable exercises only use
   history from that gym, so a new gym starts fresh; free weights use every gym
-- **Edit plan** (in the Menu): add, edit, reorder or remove the exercises on
-  each day, with sets, reps, a form cue and a machine/cable tick. Saved to
-  your account so every device uses it; "Reset this day" goes back to the
-  original plan in `plan.js`
+- **Plan** (in the Menu): keep several plans and tap **Use** to switch
+  between them. **+ New plan** starts a blank one where you name it and add
+  your own days (Upper, Lower, Full body…); **Copy this plan** starts from
+  the one you're editing. Edit any plan's name, days and exercises (sets,
+  reps, a form cue), then Save. Plans are saved at `users/{uid}/plan/…` so
+  every device uses them, and `plan/settings` remembers which one is in use.
+  The original Push / Pull / Legs plan can't be deleted, and "Reset this day"
+  puts its days back to `plan.js`. Free weight or machine is set on the
+  Exercises page, not here
 - The right day tab is pre-selected automatically based on what you last
   logged (e.g. logged Push yesterday → Pull is selected today), not a fixed
   weekday schedule — so it still works with rest days or an irregular

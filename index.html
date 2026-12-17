@@ -242,7 +242,7 @@
 
       <nav class="menu-nav" aria-label="Pages">
         <button type="button" id="menuEditPlanBtn" class="menu-nav-btn">
-          <span class="menu-nav-text"><span class="menu-nav-name">Edit plan</span><span class="menu-nav-sub">Add, reorder or remove exercises</span></span>
+          <span class="menu-nav-text"><span class="menu-nav-name">Plan</span><span class="menu-nav-sub">Switch plans, make a new one, or edit yours</span></span>
           <span class="menu-nav-arrow" aria-hidden="true">›</span>
         </button>
         <button type="button" id="menuExercisesBtn" class="menu-nav-btn">
@@ -289,16 +289,31 @@
     <form id="planForm" class="sheet plan-sheet" novalidate>
       <div class="sheet-head">
         <div>
-          <div class="sheet-title">Edit plan</div>
-          <div class="sheet-sub">Tap an exercise to change it. Nothing changes until you save.</div>
+          <div class="sheet-title">Plan</div>
+          <div class="sheet-sub">Tap Use to switch plans. Tap a plan's name to edit it.</div>
         </div>
         <button type="button" class="sheet-close" id="planCloseBtn" aria-label="Close">×</button>
       </div>
-      <div class="day-tabs" id="planEditTabs"></div>
-      <div id="planEditList" class="plan-edit-list"></div>
-      <button type="button" id="planAddExBtn" class="other-exercise-btn">+ Add exercise</button>
-      <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
-      <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
+
+      <div id="planPlans" class="plan-picks"></div>
+      <div class="plan-new-row">
+        <button type="button" id="planNewBtn" class="other-exercise-btn">+ New plan</button>
+        <button type="button" id="planCopyBtn" class="other-exercise-btn">Copy this plan</button>
+      </div>
+
+      <div class="plan-editing">
+        <label class="field">
+          <span class="plan-edit-label" id="planEditingLabel">Editing</span>
+          <input id="planName" placeholder="Plan name, e.g. Upper / Lower" autocomplete="off" />
+        </label>
+        <div class="day-tabs" id="planEditTabs"></div>
+        <div class="plan-day-actions" id="planDayActions"></div>
+        <div id="planEditList" class="plan-edit-list"></div>
+        <button type="button" id="planAddExBtn" class="other-exercise-btn">+ Add exercise</button>
+        <button type="submit" class="primary-btn sheet-save" id="planSaveBtn">Save plan</button>
+        <button type="button" class="link-btn" id="planResetBtn">Reset this day to the original plan</button>
+        <button type="button" class="delete-set-btn" id="planDeleteBtn" hidden>Delete this plan</button>
+      </div>
     </form>
   </div>
 
