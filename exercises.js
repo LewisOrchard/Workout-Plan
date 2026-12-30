@@ -223,6 +223,17 @@ async function mergeExercise(from, to) {
 
     const fromKey = from.toLowerCase();
     const toKey = to.toLowerCase();
+    // Named machines follow the exercise to its new name.
+    let machinesMoved = false;
+    Object.keys(gymMachines).forEach((k) => {
+      const [gym, ex] = k.split("|");
+      if (ex !== fromKey || fromKey === toKey) return;
+      const target = `${gym}|${toKey}`;
+      gymMachines = { ...gymMachines, [target]: [...new Set([...(gymMachines[target] || []), ...gymMachines[k]])] };
+      delete gymMachines[k];
+      machinesMoved = true;
+    });
+    if (machinesMoved && !exerciseEquipment[fromKey] && !exerciseCategories[fromKey]) await equipmentDoc().set(exerciseInfoPayload());
     if (fromKey !== toKey && (exerciseEquipment[fromKey] || exerciseCategories[fromKey])) {
       const move = (map) => {
         const next = { ...map };
