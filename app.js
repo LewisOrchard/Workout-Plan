@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json and in the ?v= on every file in
 // index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-17.1";
+const APP_VERSION = "2026-12-30.1";
 
 function todayISO() {
   const d = new Date();
@@ -389,9 +389,23 @@ function formatWeightValue(weight, unit) {
   return weight ? `${weight}${unit}` : "bodyweight";
 }
 
+// A progress filter is "" (all gyms), a gym, or a gym and machine joined by
+// MACHINE_SEP, for exercises with more than one machine at a gym.
+const MACHINE_SEP = "\u0001";
+
+function matchesGymFilter(e, gymFilter) {
+  if (!gymFilter) return true;
+  const [gym, machine] = gymFilter.split(MACHINE_SEP);
+  return e.gym === gym && (machine === undefined || (e.machine || "") === machine);
+}
+
+function gymFilterLabel(gymFilter) {
+  return gymFilter.split(MACHINE_SEP).join(" · ");
+}
+
 function dailyBestSeriesFor(exerciseName, gymFilter) {
   const matches = entries.filter(
-    (e) => e.exercise.toLowerCase() === exerciseName.toLowerCase() && (!gymFilter || e.gym === gymFilter)
+    (e) => e.exercise.toLowerCase() === exerciseName.toLowerCase() && matchesGymFilter(e, gymFilter)
   );
   const byDate = new Map();
   matches.forEach((e) => {
@@ -407,7 +421,7 @@ function dailyBestSeriesFor(exerciseName, gymFilter) {
 // workout spreadsheet, so weight across sessions is easy to compare at a glance.
 function sessionsGroupedByDateFor(exerciseName, gymFilter) {
   const matches = entries.filter(
-    (e) => e.exercise.toLowerCase() === exerciseName.toLowerCase() && (!gymFilter || e.gym === gymFilter)
+    (e) => e.exercise.toLowerCase() === exerciseName.toLowerCase() && matchesGymFilter(e, gymFilter)
   );
   const byDate = new Map();
   matches.forEach((e) => {
@@ -462,12 +476,30 @@ let exerciseEquipment = {};
 // and suggested duplicates you've marked "not the same" (["a|b", ...]).
 let exerciseCategories = {};
 let notDuplicatePairs = [];
+// Machines you've named for an exercise at one gym, e.g. three tricep
+// extension machines at the same gym: { "gym|exercise" (lowercase): [names] }.
+let gymMachines = {};
+
+const machineKey = (gym, exercise) => `${gym}|${exercise}`.toLowerCase();
+
+// The machines for an exercise at a gym: the ones you've added, plus any
+// named on sets you've logged there.
+function machinesFor(gym, exercise) {
+  if (!gym || !exercise) return [];
+  const names = [...(gymMachines[machineKey(gym, exercise)] || [])];
+  const lower = exercise.toLowerCase();
+  entries.forEach((e) => {
+    if (e.machine && e.gym === gym && e.exercise.toLowerCase() === lower && !names.includes(e.machine)) names.push(e.machine);
+  });
+  return names;
+}
 
 function exerciseInfoPayload() {
   return {
     exercises: exerciseEquipment,
     categories: exerciseCategories,
     notDuplicates: notDuplicatePairs,
+    gymMachines,
     updatedAt: Date.now(),
   };
 }
@@ -518,11 +550,25 @@ function renderProgressGymFilter(name) {
   allOpt.value = "";
   allOpt.textContent = "All gyms";
   progressGymSelect.appendChild(allOpt);
+  const values = [""];
   gyms.forEach((gym) => {
     const opt = document.createElement("option");
     opt.value = gym;
     opt.textContent = gym;
     progressGymSelect.appendChild(opt);
+    values.push(gym);
+    const machines = machinesFor(gym, name).filter((m) =>
+      entries.some((e) => e.gym === gym && e.machine === m && e.exercise.toLowerCase() === name.toLowerCase())
+    );
+    if (machines.length) {
+      machines.forEach((m) => {
+        const mOpt = document.createElement("option");
+        mOpt.value = gym + MACHINE_SEP + m;
+        mOpt.textContent = `${gym} · ${m}`;
+        progressGymSelect.appendChild(mOpt);
+        values.push(mOpt.value);
+      });
+    }
   });
 
   if (exerciseChanged) {
@@ -533,7 +579,7 @@ function renderProgressGymFilter(name) {
     progressGymSelect.value = gyms.includes(defaultGym) ? defaultGym : "";
     lastGymFilterExercise = name;
   } else {
-    progressGymSelect.value = gyms.includes(previousValue) ? previousValue : "";
+    progressGymSelect.value = values.includes(previousValue) ? previousValue : "";
   }
 }
 
@@ -564,7 +610,7 @@ function renderProgress() {
   if (series.length === 0) {
     progressDataWrap.hidden = true;
     progressGymEmpty.hidden = false;
-    progressGymEmpty.textContent = `No sets logged for this exercise at ${gymFilter}.`;
+    progressGymEmpty.textContent = `No sets logged for this exercise at ${gymFilterLabel(gymFilter)}.`;
     return;
   }
 
@@ -1087,13 +1133,16 @@ function renderDayTabs() {
 // (weight stacks differ between gyms); free weights use every gym.
 let expandedExercise = null;
 
-function sessionsForExercise(name, { excludeDate } = {}) {
+// With `onMachine` (a machine exercise you've named machines for), only sets
+// on that machine count.
+function sessionsForExercise(name, { excludeDate, onMachine } = {}) {
   const machine = isMachineExercise(name);
   const lower = name.toLowerCase();
   const byDate = new Map();
   entries.forEach((e) => {
     if (e.exercise.toLowerCase() !== lower || e.date === excludeDate) return;
     if (machine && currentGym && e.gym !== currentGym) return;
+    if (machine && onMachine && (e.machine || "") !== onMachine) return;
     if (!byDate.has(e.date)) byDate.set(e.date, []);
     byDate.get(e.date).push(e);
   });
@@ -1136,6 +1185,8 @@ function renderPreviousSessions(planEx, date = todayISO()) { // planEx: anything
     const tr = el("tr");
     const dateCell = el("td", "ph-date", formatShortDate(session.date));
     if (!machine && session.gym && session.gym !== currentGym) dateCell.appendChild(el("span", "ph-gym", session.gym));
+    const usedMachines = [...new Set(session.sets.map((s) => s.machine).filter(Boolean))];
+    if (machine && usedMachines.length) dateCell.appendChild(el("span", "ph-gym", usedMachines.join(", ")));
     tr.appendChild(dateCell);
     const setsCell = el("td", "ph-sets");
     session.sets.forEach((set) => {
@@ -1195,6 +1246,7 @@ function exerciseItem({ key, name, sub, cue, select, label, reps = "10", date = 
     const today = el("div", "plan-today");
     todaysSets.forEach((set, i) => {
       const chip = el("button", "today-set", `${i + 1}. ${formatSet(set)}`);
+      if (set.machine) chip.appendChild(el("span", "today-machine", set.machine));
       chip.type = "button";
       chip.title = "Edit this set";
       if (set.dropSet) chip.appendChild(el("span", "ds", "DS"));
@@ -1673,11 +1725,11 @@ challengeSheet.addEventListener("click", (ev) => {
 // --- Set sheet (log or edit one set) ---
 let sheetState = null; // { exercise, planEx, entry, rowKey, date }
 
-function lastSetFor(name, date = todayISO()) {
-  const sameDay = setsOn(name, date);
+function lastSetFor(name, date = todayISO(), onMachine = "") {
+  const sameDay = setsOn(name, date).filter((s) => !onMachine || (s.machine || "") === onMachine);
   if (sameDay.length) return sameDay[sameDay.length - 1];
-  const [last] = sessionsForExercise(name).filter((s) => s.date < date);
-  const [any] = sessionsForExercise(name);
+  const [last] = sessionsForExercise(name, { onMachine }).filter((s) => s.date < date);
+  const [any] = sessionsForExercise(name, { onMachine });
   const session = last || any;
   return session ? session.sets[session.sets.length - 1] : null;
 }
@@ -1698,6 +1750,8 @@ function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null, 
     sheetDropSet.checked = !!entry.dropSet;
     sheetSuperset.checked = !!entry.superset;
     sheetLast.textContent = "";
+    sheetMachine = entry.machine || "";
+    renderMachinePicker(entry.exercise, entry.gym);
   } else {
     fillSheetForExercise(exercise, planEx, date);
   }
@@ -1706,21 +1760,146 @@ function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null, 
   if (askName) sheetExercise.focus();
 }
 
+// --- Machine picker: which of a gym's machines this set was on ---
+let sheetMachine = "";
+const sheetMachineField = document.getElementById("sheetMachineField");
+const sheetMachineChips = document.getElementById("sheetMachineChips");
+const sheetMachineLabel = document.getElementById("sheetMachineLabel");
+
+function renderMachinePicker(exercise, gym) {
+  const show = !!(exercise && gym && isMachineExercise(exercise));
+  sheetMachineField.hidden = !show;
+  if (!show) {
+    sheetMachine = "";
+    return;
+  }
+  const machines = machinesFor(gym, exercise);
+  sheetMachineLabel.textContent = machines.length ? `Which machine at ${gym}?` : `More than one machine for this at ${gym}?`;
+  sheetMachineChips.innerHTML = "";
+  machines.forEach((m) => {
+    const chip = el("button", "machine-chip" + (m === sheetMachine ? " on" : ""), m);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(m === sheetMachine));
+    chip.addEventListener("click", () => pickMachine(m === sheetMachine ? "" : m));
+    sheetMachineChips.appendChild(chip);
+  });
+  const add = el("button", "machine-chip add", machines.length ? "+ Add machine" : "+ Name this machine");
+  add.type = "button";
+  add.addEventListener("click", () => addMachine(exercise, gym));
+  sheetMachineChips.appendChild(add);
+  if (machines.length) {
+    const manage = el("button", "link-btn machine-manage", "Rename or remove");
+    manage.type = "button";
+    manage.addEventListener("click", () => manageMachines(exercise, gym));
+    sheetMachineChips.appendChild(manage);
+  }
+}
+
+// Picking a machine on a new set prefills from your last set on it.
+function pickMachine(m) {
+  sheetMachine = m;
+  if (!sheetState) return;
+  const exercise = sheetState.entry
+    ? sheetState.entry.exercise
+    : sheetState.exercise || sheetExercise.value.trim();
+  const gym = sheetState.entry ? sheetState.entry.gym : currentGym;
+  if (!sheetState.entry) {
+    const date = sheetState.date || todayISO();
+    const last = lastSetFor(exercise, date, m);
+    if (last) {
+      sheetWeight.value = last.weight || "";
+      sheetReps.value = last.reps;
+    }
+    showLastLine(exercise, last, m);
+  }
+  renderMachinePicker(exercise, gym);
+}
+
+function showLastLine(exercise, last, m) {
+  sheetLast.textContent = last
+    ? `Last time${m ? ` on ${m}` : ""}: ${setLabel(last)} · ${formatDateLabel(last.date)}${last.gym && last.gym !== currentGym ? ` · ${last.gym}` : ""}`
+    : exercise
+      ? m
+        ? `First time logging this on ${m}.`
+        : "First time logging this here."
+      : "";
+}
+
+async function saveGymMachines(gym, exercise, list) {
+  gymMachines = { ...gymMachines, [machineKey(gym, exercise)]: list };
+  try {
+    await equipmentDoc().set(exerciseInfoPayload());
+  } catch (err) {
+    alert("Could not save the machine: " + err.message);
+  }
+}
+
+async function addMachine(exercise, gym) {
+  const raw = prompt(`Name this ${exercise} machine at ${gym}, e.g. Rope, Plate loaded, Matrix`, "");
+  const name = raw && raw.trim();
+  if (!name) return;
+  const list = machinesFor(gym, exercise);
+  const clash = list.find((m) => m.toLowerCase() === name.toLowerCase());
+  if (!clash) await saveGymMachines(gym, exercise, [...list, name]);
+  pickMachine(clash || name);
+}
+
+async function manageMachines(exercise, gym) {
+  const list = machinesFor(gym, exercise);
+  const pick = prompt(
+    `Which machine? Type its number.\n\n${list.map((m, i) => `${i + 1}. ${m}`).join("\n")}`,
+    sheetMachine ? String(list.indexOf(sheetMachine) + 1) : "1"
+  );
+  const m = list[Number(pick) - 1];
+  if (!m) return;
+  const raw = prompt(`Rename "${m}" (its sets move with it), or clear the box to remove it from the list.`, m);
+  if (raw == null) return;
+  const name = raw.trim();
+  const sets = entries.filter((e) => e.gym === gym && e.machine === m && e.exercise.toLowerCase() === exercise.toLowerCase());
+  try {
+    if (!name) {
+      if (sets.length && !confirm(`${sets.length} set${sets.length === 1 ? " is" : "s are"} logged on ${m}. Remove the machine name from them?`)) return;
+      await renameMachineOnSets(sets, "");
+      await saveGymMachines(gym, exercise, list.filter((x) => x !== m));
+      if (sheetMachine === m) sheetMachine = "";
+    } else if (name !== m) {
+      await renameMachineOnSets(sets, name);
+      await saveGymMachines(gym, exercise, [...new Set(list.map((x) => (x === m ? name : x)))]);
+      if (sheetMachine === m) sheetMachine = name;
+    }
+  } catch (err) {
+    alert("Could not change the machine: " + err.message);
+  }
+  renderMachinePicker(exercise, gym);
+}
+
+async function renameMachineOnSets(sets, name) {
+  const col = entriesCollection();
+  for (let i = 0; i < sets.length; i += 400) {
+    const batch = firebase.firestore().batch();
+    sets.slice(i, i + 400).forEach((e) => batch.update(col.doc(e.id), { machine: name }));
+    await batch.commit();
+  }
+}
+
 function fillSheetForExercise(exercise, planEx, date = todayISO()) {
   const setNo = exercise ? setsOn(exercise, date).length + 1 : 1;
   sheetTitle.textContent = exercise || "Log a different exercise";
   sheetSub.textContent =
     `Set ${setNo}` + (date !== todayISO() ? ` · ${formatDateLabel(date)}` : "") + (currentGym ? ` · ${currentGym}` : "");
-  const last = exercise ? lastSetFor(exercise, date) : null;
+  // Start on the machine you used last for this exercise here.
+  const anyLast = exercise ? lastSetFor(exercise, date) : null;
+  sheetMachine =
+    exercise && isMachineExercise(exercise) && anyLast && machinesFor(currentGym, exercise).includes(anyLast.machine)
+      ? anyLast.machine
+      : "";
+  const last = sheetMachine ? lastSetFor(exercise, date, sheetMachine) : anyLast;
   sheetWeight.value = last && last.weight ? last.weight : "";
   sheetReps.value = last ? last.reps : planEx ? parseRepsLow(planEx.reps) : 10;
   sheetDropSet.checked = false;
   sheetSuperset.checked = false;
-  sheetLast.textContent = last
-    ? `Last time: ${setLabel(last)} · ${formatDateLabel(last.date)}${last.gym && last.gym !== currentGym ? ` · ${last.gym}` : ""}`
-    : exercise
-      ? "First time logging this here."
-      : "";
+  showLastLine(exercise, last, sheetMachine);
+  renderMachinePicker(exercise, currentGym);
 }
 
 function closeSheet() {
@@ -1771,6 +1950,7 @@ function subscribeToEquipment() {
       exerciseEquipment = data.exercises || {};
       exerciseCategories = data.categories || {};
       notDuplicatePairs = data.notDuplicates || [];
+      gymMachines = data.gymMachines || {};
       renderPlanList();
       if (progressSelect.value) renderProgress();
       renderHistory();
@@ -1946,6 +2126,7 @@ setForm.addEventListener("submit", async (ev) => {
     reps,
     dropSet: sheetDropSet.checked,
     superset: sheetSuperset.checked,
+    machine: sheetMachineField.hidden ? (entry && entry.machine) || "" : sheetMachine,
   };
   sheetSaveBtn.disabled = true;
   try {
@@ -2586,6 +2767,7 @@ if (isConfigured) {
     exerciseEquipment = {};
     exerciseCategories = {};
     notDuplicatePairs = [];
+    gymMachines = {};
 
     if (user) {
       authOverlay.hidden = true;

@@ -55,6 +55,14 @@ home — no build step, just a static site backed by a free Firebase project.
   and cable exercises default to comparing within your current gym only
   (different equipment isn't comparable between gyms), while free weights
   default to comparing across every gym. Always overridable by hand.
+- **Machines at a gym**: when a gym has more than one machine for the same
+  exercise (say three tricep extension machines), the set panel shows a
+  "Which machine?" row for machine exercises. Name each machine once with
+  **+ Add machine**; every set remembers its machine, "Last time" and the
+  weight are filled in from that machine, your history shows which one you
+  used, and Exercise Progress can filter to one machine. Names are saved per
+  gym and exercise at `users/{uid}/plan/equipment` (`gymMachines`), and
+  "Rename or remove" changes them on your logged sets too
 - **Exercises** (Menu → Exercises): every exercise you've logged or planned,
   with set counts. Tick **Free weight** for dumbbells, barbells and bodyweight
   so their history counts at every gym; leave it off for machines and cables.
