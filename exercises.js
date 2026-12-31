@@ -146,7 +146,7 @@ function duplicateSuggestions(list) {
 
 async function saveExerciseInfo(errorLabel) {
   try {
-    await equipmentDoc().set(exerciseInfoPayload());
+    await settle(equipmentDoc().set(exerciseInfoPayload()));
     return true;
   } catch (err) {
     alert(`Could not save ${errorLabel}: ${err.message}`);
@@ -186,7 +186,7 @@ async function mergeExercise(from, to) {
     for (let i = 0; i < sets.length; i += 400) {
       const batch = firebase.firestore().batch();
       sets.slice(i, i + 400).forEach((e) => batch.update(col.doc(e.id), { exercise: to }));
-      await batch.commit();
+      await settle(batch.commit());
     }
 
     for (const p of plans) {
@@ -200,7 +200,7 @@ async function mergeExercise(from, to) {
           .map((ex) => (ex.name === from ? { ...ex, name: to } : ex));
         if (list.some((ex) => ex.name === from)) planChanged = true;
       });
-      if (planChanged) await planDocFor(p.id).set({ name: p.name, dayOrder: p.dayOrder, days, updatedAt: Date.now() });
+      if (planChanged) await settle(planDocFor(p.id).set({ name: p.name, dayOrder: p.dayOrder, days, updatedAt: Date.now() }));
     }
 
     for (const c of challenges) {
@@ -218,7 +218,7 @@ async function mergeExercise(from, to) {
           return to;
         });
       });
-      if (changed) await challengesCollection().doc(c.id).update({ slots, picks });
+      if (changed) await settle(challengesCollection().doc(c.id).update({ slots, picks }));
     }
 
     const fromKey = from.toLowerCase();
@@ -233,7 +233,7 @@ async function mergeExercise(from, to) {
       delete gymMachines[k];
       machinesMoved = true;
     });
-    if (machinesMoved && !exerciseEquipment[fromKey] && !exerciseCategories[fromKey]) await equipmentDoc().set(exerciseInfoPayload());
+    if (machinesMoved && !exerciseEquipment[fromKey] && !exerciseCategories[fromKey]) await settle(equipmentDoc().set(exerciseInfoPayload()));
     if (fromKey !== toKey && (exerciseEquipment[fromKey] || exerciseCategories[fromKey])) {
       const move = (map) => {
         const next = { ...map };
@@ -243,7 +243,7 @@ async function mergeExercise(from, to) {
       };
       exerciseEquipment = move(exerciseEquipment);
       exerciseCategories = move(exerciseCategories);
-      await equipmentDoc().set(exerciseInfoPayload());
+      await settle(equipmentDoc().set(exerciseInfoPayload()));
     }
     exEditOpen = null;
     showToast(`Merged "${from}" into "${to}"`);

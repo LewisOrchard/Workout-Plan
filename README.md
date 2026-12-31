@@ -83,6 +83,11 @@ home — no build step, just a static site backed by a free Firebase project.
   or month. Built from your own sets in the browser, so nothing extra is
   stored (`review.js`).
 - Signed-in accounts, synced in real time across every device via Firestore
+- **Works offline**: sets you log with no signal are saved on the phone
+  straight away and upload by themselves when signal comes back, even if the
+  app was closed in between (Firestore offline storage). `sw.js` keeps the
+  app's files on the phone so it opens with no signal too. A bar at the top
+  says when you're offline or sets are still syncing
 - A **Backup** card at the bottom: export your log to a JSON file, import it
   back later, or remove everything that came from a particular import file
 
@@ -162,7 +167,9 @@ places so phones pick it up:
 
 - `version.json`
 - `APP_VERSION` at the top of `app.js`
-- the `?v=` on `style.css`, `firebase-config.js`, `plan.js` and `app.js` in
-  `index.html`
+- `VERSION` at the top of `sw.js`
+- the `?v=` on every local file in `index.html`
+
+For example: `sed -i 's/OLD/NEW/g' index.html app.js version.json sw.js`
 
 The Menu also has a **Reload app** button that always loads the latest files.
