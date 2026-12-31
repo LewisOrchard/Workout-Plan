@@ -1,7 +1,44 @@
-// Bump APP_VERSION here, in version.json and in the ?v= on every file in
-// index.html with each deploy. A home screen app can keep running an old
+// Bump APP_VERSION here, in version.json, VERSION in sw.js and the ?v= on
+// every file in index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-30.1";
+const APP_VERSION = "2026-12-31.1";
+
+// --- Offline mode ---
+// Firestore keeps a copy of your log on this phone, so sets save straight away
+// with no signal and upload when it comes back, even if the app was closed.
+try {
+  const db = firebase.firestore();
+  if (typeof db.enablePersistence === "function") {
+    db.enablePersistence({ synchronizeTabs: true }).catch((err) => console.warn("Offline storage is off:", err.code || err));
+  }
+} catch (err) {
+  console.warn("Offline storage is off:", err);
+}
+
+// sw.js keeps the app's own files on the phone so it opens with no signal.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Could not keep the app offline:", err));
+}
+
+// A write is saved on this phone the moment it's made; the promise only
+// settles once the server confirms, which never happens with no signal. So
+// wait at most a moment, then carry on, and report a later failure.
+function settle(write) {
+  let carriedOn = false;
+  return Promise.race([
+    write,
+    new Promise((resolve) =>
+      setTimeout(() => {
+        carriedOn = true;
+        resolve();
+      }, 1200)
+    ),
+  ]).then(() => {
+    write.catch((err) => {
+      if (carriedOn) alert("A change didn't sync to your account: " + err.message);
+    });
+  });
+}
 
 function todayISO() {
   const d = new Date();
@@ -1375,7 +1412,7 @@ async function saveSlotPick(challenge, slotIndex, date, exercise) {
   challenge.picks = picks; // show it straight away; the snapshot confirms
   renderPlanList();
   try {
-    await challengesCollection().doc(challenge.id).update({ picks });
+    await settle(challengesCollection().doc(challenge.id).update({ picks }));
   } catch (err) {
     alert("Could not save your pick: " + err.message);
   }
@@ -1390,7 +1427,7 @@ function challengeSwitch(challenge) {
   input.setAttribute("aria-label", `Show ${challenge.name} on Today's Plan`);
   input.addEventListener("change", async () => {
     try {
-      await challengesCollection().doc(challenge.id).update({ active: input.checked });
+      await settle(challengesCollection().doc(challenge.id).update({ active: input.checked }));
     } catch (err) {
       input.checked = !input.checked;
       alert("Could not update challenge: " + err.message);
@@ -1691,10 +1728,10 @@ challengeForm.addEventListener("submit", async (ev) => {
   challengeSaveBtn.disabled = true;
   try {
     if (editingChallenge) {
-      await challengesCollection().doc(editingChallenge.id).update(data);
+      await settle(challengesCollection().doc(editingChallenge.id).update(data));
       showToast("Challenge updated");
     } else {
-      await challengesCollection().add({ ...data, active: true, createdAt: Date.now() });
+      await settle(challengesCollection().add({ ...data, active: true, createdAt: Date.now() }));
       showToast(`${data.name} started`);
     }
     closeChallengeSheet();
@@ -1710,7 +1747,7 @@ challengeDeleteBtn.addEventListener("click", async () => {
   if (!editingChallenge) return;
   if (!confirm(`Delete "${editingChallenge.name}"? Your logged sets stay in your history.`)) return;
   try {
-    await challengesCollection().doc(editingChallenge.id).delete();
+    await settle(challengesCollection().doc(editingChallenge.id).delete());
     closeChallengeSheet();
     showToast("Challenge deleted");
   } catch (err) {
@@ -1828,7 +1865,7 @@ function showLastLine(exercise, last, m) {
 async function saveGymMachines(gym, exercise, list) {
   gymMachines = { ...gymMachines, [machineKey(gym, exercise)]: list };
   try {
-    await equipmentDoc().set(exerciseInfoPayload());
+    await settle(equipmentDoc().set(exerciseInfoPayload()));
   } catch (err) {
     alert("Could not save the machine: " + err.message);
   }
@@ -1878,7 +1915,7 @@ async function renameMachineOnSets(sets, name) {
   for (let i = 0; i < sets.length; i += 400) {
     const batch = firebase.firestore().batch();
     sets.slice(i, i + 400).forEach((e) => batch.update(col.doc(e.id), { machine: name }));
-    await batch.commit();
+    await settle(batch.commit());
   }
 }
 
@@ -2009,7 +2046,7 @@ async function setActivePlan(id) {
   if (!planSheet.hidden && planDraft) renderPlanPage();
   showToast(`Now using ${activePlan().name}`);
   try {
-    await planDocFor("settings").set({ activePlanId: id, updatedAt: Date.now() });
+    await settle(planDocFor("settings").set({ activePlanId: id, updatedAt: Date.now() }));
   } catch (err) {
     alert("Could not save which plan is in use: " + err.message);
   }
@@ -2063,6 +2100,44 @@ function subscribeToChallenges() {
   );
 }
 
+// --- Offline / syncing bar ---
+const offlineBar = document.getElementById("offlineBar");
+let pendingSets = 0;
+let hadPendingSets = false;
+let unsubscribePending = null;
+
+function renderOfflineBar() {
+  const sets = (n) => `${n} set${n === 1 ? "" : "s"}`;
+  let text = "";
+  if (!navigator.onLine) {
+    text = pendingSets
+      ? `Offline · ${sets(pendingSets)} saved on this phone. They'll sync when you're back online.`
+      : "Offline · anything you log saves on this phone and syncs when you're back online.";
+  } else if (pendingSets) {
+    text = `Syncing ${sets(pendingSets)}… they're safe on this phone.`;
+  }
+  offlineBar.textContent = text;
+  offlineBar.hidden = !text;
+  offlineBar.classList.toggle("syncing", !!text && navigator.onLine);
+  if (hadPendingSets && !pendingSets && navigator.onLine) showToast("All sets synced");
+  hadPendingSets = pendingSets > 0;
+}
+
+window.addEventListener("online", renderOfflineBar);
+window.addEventListener("offline", renderOfflineBar);
+
+// Counts sets saved on this phone that the server hasn't confirmed yet.
+function watchPendingSets() {
+  unsubscribePending = entriesCollection().onSnapshot(
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      pendingSets = snapshot.docs.filter((d) => d.metadata && d.metadata.hasPendingWrites).length;
+      renderOfflineBar();
+    },
+    (err) => console.error("Failed to watch syncing:", err)
+  );
+}
+
 function subscribeToEntries() {
   unsubscribeEntries = entriesCollection().onSnapshot(
     (snapshot) => {
@@ -2090,18 +2165,18 @@ function subscribeToEntries() {
 }
 
 async function addEntry(data) {
-  await entriesCollection().add({ ...data, createdAt: Date.now() });
+  await settle(entriesCollection().add({ ...data, createdAt: Date.now() }));
 }
 
 async function updateEntry(id, data) {
-  await entriesCollection().doc(id).update(data);
+  await settle(entriesCollection().doc(id).update(data));
 }
 
 async function deleteEntry(id) {
   if (!confirm("Delete this set?")) return;
   closeSheet();
   try {
-    await entriesCollection().doc(id).delete();
+    await settle(entriesCollection().doc(id).delete());
   } catch (err) {
     alert("Could not delete entry: " + err.message);
   }
@@ -2236,7 +2311,7 @@ document.getElementById("importInput").addEventListener("change", async (ev) => 
             importId: item.importId || "",
           });
         });
-        await batch.commit();
+        await settle(batch.commit());
         added += Math.min(CHUNK, items.length - i);
       }
     } catch (err) {
@@ -2276,7 +2351,7 @@ document.getElementById("removeImportInput").addEventListener("change", async (e
       for (let i = 0; i < matches.length; i += CHUNK) {
         const batch = firebase.firestore().batch();
         matches.slice(i, i + CHUNK).forEach((e) => batch.delete(collection.doc(e.id)));
-        await batch.commit();
+        await settle(batch.commit());
         removed += Math.min(CHUNK, matches.length - i);
       }
     } catch (err) {
@@ -2612,7 +2687,7 @@ document.getElementById("planForm").addEventListener("submit", async (ev) => {
   const saveBtn = document.getElementById("planSaveBtn");
   saveBtn.disabled = true;
   try {
-    await planDocFor(id).set({ name, dayOrder: planDraft.dayOrder.slice(), days, updatedAt: Date.now() });
+    await settle(planDocFor(id).set({ name, dayOrder: planDraft.dayOrder.slice(), days, updatedAt: Date.now() }));
     planDraft = { id, name, dayOrder: planDraft.dayOrder.slice(), days };
     planDraftSaved = JSON.stringify(planDraft);
     if (isNew && confirm(`Start using ${name} now? You can switch back any time on this page.`)) {
@@ -2633,7 +2708,7 @@ document.getElementById("planDeleteBtn").addEventListener("click", async () => {
   if (!p.id || p.id === activePlanId || p.id === "current") return;
   if (!confirm(`Delete the plan ${p.name}? Your logged sets stay in your history.`)) return;
   try {
-    await planDocFor(p.id).delete();
+    await settle(planDocFor(p.id).delete());
     plans = plans.filter((x) => x.id !== p.id);
     planDraftSaved = "";
     startEditing(draftFrom(activePlan()));
@@ -2751,6 +2826,11 @@ if (isConfigured) {
       unsubscribeEntries();
       unsubscribeEntries = null;
     }
+    if (unsubscribePending) {
+      unsubscribePending();
+      unsubscribePending = null;
+    }
+    pendingSets = 0;
     if (unsubscribeChallenges) {
       unsubscribeChallenges();
       unsubscribeChallenges = null;
@@ -2775,6 +2855,7 @@ if (isConfigured) {
       authForm.reset();
       entries = [];
       subscribeToEntries();
+      watchPendingSets();
       subscribeToChallenges();
       subscribeToPlan();
       subscribeToEquipment();
