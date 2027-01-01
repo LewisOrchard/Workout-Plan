@@ -43,7 +43,9 @@ home — no build step, just a static site backed by a free Firebase project.
   gym, and how many exercises went up ▲, down ▼ or stayed the same = versus
   the previous session. Tap a day to open a table with one row per exercise,
   a "vs last" column (your previous best set and its date), and one column
-  per set. Machine exercises are compared within the same gym only. The
+  per set. Machine exercises are only compared
+  with the same machine at the same gym (sets with no machine named compare
+  with each other). The
   10 most recent days show first; "Show more days" loads older ones.
 - Tap any set in the History table to edit or delete it
 - **Exercise Progress**: pick an exercise to see a personal best, your last
@@ -55,6 +57,11 @@ home — no build step, just a static site backed by a free Firebase project.
   and cable exercises default to comparing within your current gym only
   (different equipment isn't comparable between gyms), while free weights
   default to comparing across every gym. Always overridable by hand.
+- **Challenge reminders**: edit a challenge and tap **+ Add a reminder** to
+  change the target part-way, e.g. after 1 week, 3 sets of each exercise, with
+  an optional note. The challenge card shows it the day before, on the day and
+  from then on, and a day only ticks off once every group has that many sets.
+  Days before you added the reminder keep their ticks
 - **Machines at a gym**: when a gym has more than one machine for the same
   exercise (say three tricep extension machines), the set panel shows a
   "Which machine?" row for machine exercises. Name each machine once with

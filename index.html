@@ -6,7 +6,7 @@
 <title>Workout Log</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Work+Sans:wght@400;500;600;700&display=swap" />
-<link rel="stylesheet" href="style.css?v=2026-12-31.1" />
+<link rel="stylesheet" href="style.css?v=2027-01-01.1" />
 </head>
 <body>
   <div id="setupNotice" class="auth-overlay" hidden>
@@ -404,6 +404,13 @@
         <button type="button" id="addSlotBtn" class="other-exercise-btn">+ Add a group</button>
       </div>
 
+      <div class="slot-editor">
+        <div class="slot-editor-title">Reminders</div>
+        <p class="menu-hint">Change what you aim for as the challenge goes on, e.g. after 1 week, 3 sets of each exercise.</p>
+        <div id="reminderList" class="slot-list"></div>
+        <button type="button" id="addReminderBtn" class="other-exercise-btn">+ Add a reminder</button>
+      </div>
+
       <p id="challengeError" class="auth-error" hidden></p>
       <button type="submit" class="primary-btn sheet-save" id="challengeSaveBtn">Start challenge</button>
       <button type="button" class="delete-set-btn" id="challengeDeleteBtn" hidden>Delete challenge</button>
@@ -423,10 +430,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=2026-12-31.1"></script>
-  <script src="plan.js?v=2026-12-31.1"></script>
-  <script src="app.js?v=2026-12-31.1"></script>
-  <script src="review.js?v=2026-12-31.1"></script>
-  <script src="exercises.js?v=2026-12-31.1"></script>
+  <script src="firebase-config.js?v=2027-01-01.1"></script>
+  <script src="plan.js?v=2027-01-01.1"></script>
+  <script src="app.js?v=2027-01-01.1"></script>
+  <script src="review.js?v=2027-01-01.1"></script>
+  <script src="exercises.js?v=2027-01-01.1"></script>
 </body>
 </html>

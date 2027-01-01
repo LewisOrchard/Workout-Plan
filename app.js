@@ -1,7 +1,7 @@
 // Bump APP_VERSION here, in version.json, VERSION in sw.js and the ?v= on
 // every file in index.html with each deploy. A home screen app can keep running an old
 // copy for days, so it checks version.json and offers a one-tap update.
-const APP_VERSION = "2026-12-31.1";
+const APP_VERSION = "2027-01-01.1";
 
 // --- Offline mode ---
 // Firestore keeps a copy of your log on this phone, so sets save straight away
@@ -613,7 +613,12 @@ function renderProgressGymFilter(name) {
     if (isMachineExercise(name)) {
       defaultGym = currentGym && gyms.includes(currentGym) ? currentGym : mostRecentGymForExercise(name);
     }
-    progressGymSelect.value = gyms.includes(defaultGym) ? defaultGym : "";
+    // With named machines, open on the one used last rather than mixing them.
+    const latest = entries
+      .filter((e) => defaultGym && e.gym === defaultGym && e.exercise.toLowerCase() === name.toLowerCase())
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0];
+    const onMachine = latest && latest.machine ? defaultGym + MACHINE_SEP + latest.machine : "";
+    progressGymSelect.value = values.includes(onMachine) && onMachine ? onMachine : gyms.includes(defaultGym) ? defaultGym : "";
     lastGymFilterExercise = name;
   } else {
     progressGymSelect.value = values.includes(previousValue) ? previousValue : "";
@@ -941,12 +946,23 @@ function topSet(sets) {
   );
 }
 
-// Each exercise's sessions (one per date), oldest first, for comparing a
-// session with the one before it.
+// What a set may be compared with. Free weights: the same exercise anywhere.
+// Machine exercises: the same exercise on the same machine at the same gym,
+// as the number on one stack says nothing about another. Sets with no machine
+// named only compare with other unnamed ones.
+function compareKey(e, machine = isMachineExercise(e.exercise)) {
+  const name = e.exercise.toLowerCase();
+  return machine ? [name, e.gym || "", e.machine || ""].join(MACHINE_SEP) : name;
+}
+
+// Each exercise's sessions (one per date, and per machine for machine
+// exercises), oldest first, for comparing a session with the one before it.
 function buildSessionIndex() {
   const byExercise = new Map();
+  const isMachine = new Map();
   entries.forEach((e) => {
-    const key = e.exercise.toLowerCase();
+    if (!isMachine.has(e.exercise)) isMachine.set(e.exercise, isMachineExercise(e.exercise));
+    const key = compareKey(e, isMachine.get(e.exercise));
     if (!byExercise.has(key)) byExercise.set(key, new Map());
     const dates = byExercise.get(key);
     if (!dates.has(e.date)) dates.set(e.date, []);
@@ -958,24 +974,15 @@ function buildSessionIndex() {
       key,
       [...dates.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([date, sets]) => ({ date, top: topSet(sets), gym: sets.find((s) => s.gym)?.gym || "" }))
+        .map(([date, sets]) => ({ date, top: topSet(sets) }))
     );
   });
   return index;
 }
 
-// Machine exercises only compare against the same gym (weight stacks differ
-// between gyms); free weights compare against any gym.
-function previousSession(index, exercise, date, gym) {
-  const sessions = index.get(exercise.toLowerCase()) || [];
-  const machine = isMachineExercise(exercise);
-  for (let i = sessions.length - 1; i >= 0; i--) {
-    const s = sessions[i];
-    if (s.date >= date) continue;
-    if (machine && gym && s.gym && s.gym !== gym) continue;
-    return s;
-  }
-  return null;
+function previousSession(index, key, date) {
+  const earlier = (index.get(key) || []).filter((s) => s.date < date);
+  return earlier[earlier.length - 1] || null;
 }
 
 function compareSets(top, prev) {
@@ -1035,16 +1042,23 @@ function renderHistoryDay(date, dayEntries, index, isNewest) {
     .slice()
     .sort((a, b) => a.createdAt - b.createdAt)
     .forEach((e) => {
-      if (!byExercise.has(e.exercise)) byExercise.set(e.exercise, []);
-      byExercise.get(e.exercise).push(e);
+      const key = compareKey(e);
+      if (!byExercise.has(key)) byExercise.set(key, []);
+      byExercise.get(key).push(e);
     });
 
-  const rows = [...byExercise.entries()].map(([name, sets]) => {
-    const gym = sets.find((s) => s.gym)?.gym || "";
-    const top = topSet(sets);
-    const prev = previousSession(index, name, date, gym);
-    return { name, sets, prev, cmp: compareSets(top, prev && prev.top) };
+  // One row per exercise, or per machine when you used more than one.
+  const rows = [...byExercise.entries()].map(([key, sets]) => {
+    const prev = previousSession(index, key, date);
+    return {
+      name: sets[0].exercise,
+      machine: isMachineExercise(sets[0].exercise) ? sets[0].machine || "" : "",
+      sets,
+      prev,
+      cmp: compareSets(topSet(sets), prev && prev.top),
+    };
   });
+  const exerciseCount = new Set(rows.map((r) => r.name.toLowerCase())).size;
 
   const details = el("details", "history-day");
   details.open = historyOpened.has(date) || (isNewest && !historyClosed.has(date));
@@ -1075,7 +1089,7 @@ function renderHistoryDay(date, dayEntries, index, isNewest) {
   meta.appendChild(el("span", "history-types", types.length ? types.join(" + ") : "Workout"));
   const gyms = [...new Set(dayEntries.map((e) => e.gym).filter(Boolean))];
   meta.appendChild(
-    document.createTextNode(` · ${gyms.join(", ") || "No gym"} · ${rows.length} exercise${rows.length === 1 ? "" : "s"}`)
+    document.createTextNode(` · ${gyms.join(", ") || "No gym"} · ${exerciseCount} exercise${exerciseCount === 1 ? "" : "s"}`)
   );
   summary.appendChild(meta);
   details.appendChild(summary);
@@ -1094,6 +1108,7 @@ function renderHistoryDay(date, dayEntries, index, isNewest) {
   rows.forEach((row) => {
     const tr = el("tr");
     const exCell = el("td", "ex", row.name);
+    if (row.machine) exCell.appendChild(el("span", "history-ex-notes", row.machine));
     const notes = [...new Set(row.sets.map((s) => s.notes).filter(Boolean))];
     if (notes.length) exCell.appendChild(el("span", "history-ex-notes", notes.join(" · ")));
     tr.appendChild(exCell);
@@ -1223,11 +1238,12 @@ function renderPreviousSessions(planEx, date = todayISO()) { // planEx: anything
     const dateCell = el("td", "ph-date", formatShortDate(session.date));
     if (!machine && session.gym && session.gym !== currentGym) dateCell.appendChild(el("span", "ph-gym", session.gym));
     const usedMachines = [...new Set(session.sets.map((s) => s.machine).filter(Boolean))];
-    if (machine && usedMachines.length) dateCell.appendChild(el("span", "ph-gym", usedMachines.join(", ")));
+    if (machine && usedMachines.length === 1) dateCell.appendChild(el("span", "ph-gym", usedMachines[0]));
     tr.appendChild(dateCell);
     const setsCell = el("td", "ph-sets");
     session.sets.forEach((set) => {
       const chip = el("span", "ph-set", formatSet(set));
+      if (machine && usedMachines.length > 1 && set.machine) chip.appendChild(el("span", "today-machine", set.machine));
       if (set.dropSet) chip.appendChild(el("span", "ds", "DS"));
       if (set.superset) chip.appendChild(el("span", "ds ss", "SS"));
       setsCell.appendChild(chip);
@@ -1346,15 +1362,68 @@ function daysBetweenISO(a, b) {
 function exercisesByDate() {
   const map = new Map();
   entries.forEach((e) => {
-    if (!map.has(e.date)) map.set(e.date, new Set());
-    map.get(e.date).add(e.exercise.toLowerCase());
+    if (!map.has(e.date)) map.set(e.date, new Map());
+    const day = map.get(e.date);
+    const name = e.exercise.toLowerCase();
+    day.set(name, (day.get(name) || 0) + 1);
   });
   return map;
 }
 
+// Reminders: { afterDays, sets, note, since }. "After 1 week" (7 days) starts
+// on day 8 and lasts until a later one replaces it. `sets` (0 = none) is how
+// many sets of each exercise finish a day from then on. `since` is the day the
+// reminder was set, so adding one never un-ticks days you'd already done.
+function challengeReminders(challenge) {
+  return (challenge.reminders || [])
+    .map((r) => ({ ...r, date: addDaysISO(challenge.startDate, r.afterDays) }))
+    .sort((a, b) => a.afterDays - b.afterDays);
+}
+
+function setsTarget(challenge, date) {
+  const reached = challengeReminders(challenge).filter((r) => r.sets && r.date <= date && (r.since || "") <= date);
+  return reached.length ? reached[reached.length - 1].sets : 1;
+}
+
+function reminderText(r) {
+  return [r.sets ? `${r.sets} set${r.sets === 1 ? "" : "s"} of each exercise` : "", r.note].filter(Boolean).join(" · ");
+}
+
+function afterText(days) {
+  const weeks = days % 7 === 0;
+  const n = weeks ? days / 7 : days;
+  return `After ${n} ${weeks ? "week" : "day"}${n === 1 ? "" : "s"}`;
+}
+
+// The reminder lines for a day: one starting that day, one starting the next
+// day, and whatever is still in force from earlier.
+function renderReminders(challenge, date) {
+  const box = el("div", "challenge-reminders");
+  const add = (cls, title, r) => {
+    const line = el("div", `challenge-reminder ${cls}`);
+    line.appendChild(el("b", null, title));
+    line.appendChild(el("span", null, reminderText(r)));
+    box.appendChild(line);
+  };
+  const all = challengeReminders(challenge);
+  const starting = all.filter((r) => r.date === date);
+  const earlier = all.filter((r) => r.date < date);
+  const isToday = date === todayISO();
+  starting.forEach((r) => add("new", `${afterText(r.afterDays)}: ${isToday ? "starts today" : "started this day"}`, r));
+  if (!starting.length && earlier.length) add("", "Now", earlier[earlier.length - 1]);
+  if (isToday) all.filter((r) => r.date === addDaysISO(date, 1)).forEach((r) => add("", "From tomorrow", r));
+  return box.children.length ? box : null;
+}
+
+function slotSetsDone(slot, day) {
+  return day ? slot.exercises.reduce((n, x) => n + (day.get(x.toLowerCase()) || 0), 0) : 0;
+}
+
 function challengeDayDone(challenge, date, byDate) {
-  const done = byDate.get(date);
-  return !!done && challenge.slots.every((slot) => slot.exercises.some((x) => done.has(x.toLowerCase())));
+  const day = byDate.get(date);
+  if (!day) return false;
+  const target = setsTarget(challenge, date);
+  return challenge.slots.every((slot) => slotSetsDone(slot, day) >= target);
 }
 
 function challengeStatus(challenge, byDate) {
@@ -1492,6 +1561,10 @@ function renderChallengeCard(challenge, byDate) {
     card.appendChild(bar);
   }
 
+  const reminders = renderReminders(challenge, viewDate);
+  if (reminders) card.appendChild(reminders);
+  const target = setsTarget(challenge, viewDate);
+
   const list = el("div", "plan-list");
   challenge.slots.forEach((slot, i) => {
     const name = slotExerciseFor(challenge, i, viewDate);
@@ -1505,7 +1578,7 @@ function renderChallengeCard(challenge, byDate) {
       ? `Last: ${setLabel(last.sets.reduce((b, s) => (s.weight > b.weight ? s : b), last.sets[0]))} · ${formatShortDate(last.date)} ›`
       : "No sets yet ›";
     list.appendChild(
-      exerciseItem({ key: `challenge:${challenge.id}:${i}:${viewDate}:${name}`, name, sub, select, label: slot.label, date: viewDate })
+      exerciseItem({ key: `challenge:${challenge.id}:${i}:${viewDate}:${name}`, name, sub, select, label: target > 1 ? `${slot.label} · ${slotSetsDone(slot, byDate.get(viewDate))} of ${target} sets` : slot.label, date: viewDate })
     );
   });
   card.appendChild(list);
@@ -1612,7 +1685,12 @@ function openChallengeSheet(challenge) {
   challengeSaveBtn.textContent = challenge ? "Save changes" : "Start challenge";
   challengeDeleteBtn.hidden = !challenge;
   challengeError.hidden = true;
+  draftReminders = JSON.parse(JSON.stringify((challenge && challenge.reminders) || [])).map((r) => {
+    const weeks = r.afterDays % 7 === 0;
+    return { ...r, saved: { ...r }, count: weeks ? r.afterDays / 7 : r.afterDays, unit: weeks ? 7 : 1 };
+  });
   renderSlotEditor();
+  renderReminderEditor();
   challengeSheet.hidden = false;
   document.body.classList.add("sheet-open");
 }
@@ -1691,6 +1769,58 @@ function renderSlotEditor() {
   });
 }
 
+let draftReminders = [];
+const reminderList = document.getElementById("reminderList");
+
+function renderReminderEditor() {
+  reminderList.innerHTML = "";
+  draftReminders.forEach((r, i) => {
+    const box = el("div", "slot-edit");
+    const row = el("div", "reminder-row");
+    const field = (text, input) => {
+      const wrap = el("label", "field");
+      wrap.append(el("span", "plan-edit-label", text), input);
+      return wrap;
+    };
+    const number = (key, placeholder) => {
+      const input = el("input");
+      input.type = "number";
+      input.min = "1";
+      input.step = "1";
+      input.inputMode = "numeric";
+      input.placeholder = placeholder;
+      input.value = r[key] || "";
+      input.addEventListener("input", () => (r[key] = Math.round(Number(input.value)) || 0));
+      return input;
+    };
+    const unit = el("select");
+    unit.append(new Option("weeks", 7), new Option("days", 1));
+    unit.value = r.unit;
+    unit.addEventListener("change", () => (r.unit = Number(unit.value)));
+    row.append(field("After", number("count", "1")), field("Weeks or days", unit), field("Sets of each", number("sets", "–")));
+    box.appendChild(row);
+    const note = el("input");
+    note.value = r.note || "";
+    note.placeholder = "e.g. Slow reps, go heavier";
+    note.addEventListener("input", () => (r.note = note.value));
+    box.appendChild(field("Note (optional)", note));
+    const remove = el("button", "slot-edit-remove", "Remove reminder");
+    remove.type = "button";
+    remove.addEventListener("click", () => {
+      draftReminders.splice(i, 1);
+      renderReminderEditor();
+    });
+    box.appendChild(remove);
+    reminderList.appendChild(box);
+  });
+}
+
+document.getElementById("addReminderBtn").addEventListener("click", () => {
+  const weeks = draftReminders.filter((r) => r.unit === 7).map((r) => r.count);
+  draftReminders.push({ count: Math.max(0, ...weeks) + 1, unit: 7, sets: 3, note: "" });
+  renderReminderEditor();
+});
+
 addSlotBtn.addEventListener("click", () => {
   draftSlots.push({ label: "", exercises: [] });
   renderSlotEditor();
@@ -1703,6 +1833,13 @@ challengeForm.addEventListener("submit", async (ev) => {
   const slots = draftSlots
     .map((s) => ({ label: s.label.trim(), exercises: s.exercises.slice() }))
     .filter((s) => s.label || s.exercises.length);
+  const reminders = draftReminders.map((r) => {
+    const next = { afterDays: r.count * r.unit, sets: r.sets || 0, note: (r.note || "").trim() };
+    const same = r.saved && r.saved.afterDays === next.afterDays && r.saved.sets === next.sets;
+    return { ...next, since: same ? r.saved.since || "" : todayISO() };
+  });
+  const lastDay = Math.round(Number(challengeDays.value));
+  const badReminder = reminders.find((r) => r.afterDays < 1 || r.afterDays >= lastDay || r.sets < 0 || (!r.sets && !r.note));
   const problem = !challengeName.value.trim()
     ? "Give the challenge a name."
     : !(Number(challengeDays.value) >= 1)
@@ -1713,7 +1850,13 @@ challengeForm.addEventListener("submit", async (ev) => {
           ? "Give every group a name."
           : slots.some((s) => !s.exercises.length)
             ? `Add at least one exercise to ${slots.find((s) => !s.exercises.length).label}.`
-            : "";
+            : badReminder
+              ? badReminder.afterDays < 1
+                ? "Say how long after the start each reminder begins."
+                : badReminder.afterDays >= lastDay
+                  ? `"${afterText(badReminder.afterDays)}" is past the end of a ${lastDay}-day challenge.`
+                  : "Give each reminder a number of sets or a note."
+              : "";
   if (problem) {
     challengeError.textContent = problem;
     challengeError.hidden = false;
@@ -1724,6 +1867,7 @@ challengeForm.addEventListener("submit", async (ev) => {
     days: Math.round(Number(challengeDays.value)),
     startDate: challengeStart.value || todayISO(),
     slots,
+    reminders,
   };
   challengeSaveBtn.disabled = true;
   try {
@@ -1799,6 +1943,7 @@ function openSheet({ exercise = "", planEx = null, entry = null, rowKey = null, 
 
 // --- Machine picker: which of a gym's machines this set was on ---
 let sheetMachine = "";
+let sheetPrefill = ""; // the weight the app filled in, to tell it from one you typed
 const sheetMachineField = document.getElementById("sheetMachineField");
 const sheetMachineChips = document.getElementById("sheetMachineChips");
 const sheetMachineLabel = document.getElementById("sheetMachineLabel");
@@ -1846,7 +1991,10 @@ function pickMachine(m) {
     if (last) {
       sheetWeight.value = last.weight || "";
       sheetReps.value = last.reps;
+    } else if (sheetWeight.value === sheetPrefill) {
+      sheetWeight.value = ""; // that weight was from a different machine
     }
+    sheetPrefill = sheetWeight.value;
     showLastLine(exercise, last, m);
   }
   renderMachinePicker(exercise, gym);
@@ -1854,7 +2002,7 @@ function pickMachine(m) {
 
 function showLastLine(exercise, last, m) {
   sheetLast.textContent = last
-    ? `Last time${m ? ` on ${m}` : ""}: ${setLabel(last)} · ${formatDateLabel(last.date)}${last.gym && last.gym !== currentGym ? ` · ${last.gym}` : ""}`
+    ? `Last time${m || last.machine ? ` on ${m || last.machine}` : ""}: ${setLabel(last)} · ${formatDateLabel(last.date)}${last.gym && last.gym !== currentGym ? ` · ${last.gym}` : ""}`
     : exercise
       ? m
         ? `First time logging this on ${m}.`
@@ -1932,6 +2080,7 @@ function fillSheetForExercise(exercise, planEx, date = todayISO()) {
       : "";
   const last = sheetMachine ? lastSetFor(exercise, date, sheetMachine) : anyLast;
   sheetWeight.value = last && last.weight ? last.weight : "";
+  sheetPrefill = sheetWeight.value;
   sheetReps.value = last ? last.reps : planEx ? parseRepsLow(planEx.reps) : 10;
   sheetDropSet.checked = false;
   sheetSuperset.checked = false;

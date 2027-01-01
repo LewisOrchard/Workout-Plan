@@ -2,7 +2,7 @@
 // built from your logged sets. A banner offers it at the top of the app
 // when a week or month has just finished; Menu > Reviews reopens any of them.
 // Uses globals from app.js: entries, plan, planDays, EXERCISE_DAY_INDEX,
-// isMachineExercise, todayISO, el, readStorage, writeStorage, closeMenu.
+// isMachineExercise, compareKey, todayISO, el, readStorage, writeStorage, closeMenu.
 
 const REVIEW_SEEN_KEY = "workout-log-reviews-seen";
 const ELEPHANT_KG = 6000; // an adult African elephant
@@ -110,18 +110,17 @@ function computeReview(p) {
 
   // Progress. Week: best set this week vs your last session before it.
   // Month: first vs last session of the month (or the session before the
-  // month if you only did it once). Machines only compare within one gym.
-  const names = new Map();
+  // month if you only did it once). Machines only compare with the same machine.
+  const keys = new Map();
   inRange.forEach((s) => {
-    const k = s.exercise.toLowerCase();
-    if (!names.has(k)) names.set(k, s.exercise);
+    const k = compareKey(s);
+    if (!keys.has(k)) keys.set(k, s);
   });
-  const lifts = [...names.values()].map((name) => {
-    const mine = inRange.filter((s) => s.exercise.toLowerCase() === name.toLowerCase());
-    const machine = isMachineExercise(name);
-    const gym = mine.find((s) => s.gym)?.gym || "";
-    const same = (s) =>
-      s.exercise.toLowerCase() === name.toLowerCase() && (!machine || !gym || !s.gym || s.gym === gym);
+  const lifts = [...keys.entries()].map(([key, first]) => {
+    const machine = isMachineExercise(first.exercise);
+    const name = machine && first.machine ? `${first.exercise} (${first.machine})` : first.exercise;
+    const same = (s) => s.exercise.toLowerCase() === first.exercise.toLowerCase() && compareKey(s, machine) === key;
+    const mine = inRange.filter(same);
     const lastSessionBefore = (date) => {
       const prior = byDay(entries.filter((s) => same(s) && s.date < date));
       const last = [...prior.keys()].sort().pop();
@@ -133,7 +132,7 @@ function computeReview(p) {
       now = bestSet(mine);
       before = lastSessionBefore(p.start);
     } else {
-      const sessions = byDay(mine.filter(same));
+      const sessions = byDay(mine);
       const dates = [...sessions.keys()].sort();
       now = bestSet(sessions.get(dates[dates.length - 1]) || mine);
       before = dates.length > 1 ? bestSet(sessions.get(dates[0])) : lastSessionBefore(p.start);

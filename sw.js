@@ -2,7 +2,7 @@
 // Pages load from the network when it answers quickly, else from this cache;
 // versioned files (?v=...) and the Firebase and font files come from the
 // cache first. Bump VERSION with each release, like APP_VERSION in app.js.
-const VERSION = "2026-12-31.1";
+const VERSION = "2027-01-01.1";
 const CACHE = "workout-log-" + VERSION;
 const LOCAL = [
   "./",

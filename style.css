@@ -2401,3 +2401,49 @@ body.sheet-open {
   color: var(--gold-bright);
   border-bottom-color: var(--gold);
 }
+
+/* --- Challenge reminders --- */
+.challenge-reminders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.challenge-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.challenge-reminder b {
+  color: var(--gold-bright);
+}
+
+.challenge-reminder.new {
+  flex-direction: column;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #17130b;
+  font-size: 15px;
+}
+
+.challenge-reminder.new b {
+  color: inherit;
+}
+
+.reminder-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.reminder-row input,
+.reminder-row select {
+  height: 42px;
+}
